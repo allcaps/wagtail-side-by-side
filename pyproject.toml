@@ -1,16 +1,57 @@
 [project]
 name = "wagtail-side-by-side"
 version = "0.1.0"
-description = "Add your description here"
+description = "Wagtail Side-by-Side is an editing experience for multilingual Wagtail sites."
+license = "BSD-3-Clause"
+keywords = ["wagtail", "multilingual", "i18n"]
 readme = "README.md"
 authors = [
     { name = "Coen van der Kamp", email = "coen@fourdigits.nl" }
 ]
-requires-python = ">=3.13"
-dependencies = []
+requires-python = ">=3.10"
+dependencies = [
+  "wagtail",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Framework :: Django",
+  "Framework :: Django :: 5.2",
+  "Framework :: Django :: 6.0",
+  "Framework :: Wagtail",
+  "Topic :: Internet :: WWW/HTTP :: Site Management",
+]
 
-[project.scripts]
-wagtail-side-by-side = "wagtail_side_by_side:main"
+[project.optional-dependencies]
+test = [
+  "pytest",
+  "pytest-django",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.test_project.settings"
+pythonpath = [
+  "src",
+  ".",
+]
+testpaths = [
+  "tests",
+]
+
+[project.urls]
+Documentation = "https://github.com/allcaps/wagtail-side-by-side/"
+Changelog = "https://github.com/allcaps/wagtail-side-by-side/blob/main/CHANGELOG.md"
+Issues = "https://github.com/allcaps/wagtail-side-by-side/issues"
+Source = "https://github.com/allcaps/wagtail-side-by-side"
 
 [build-system]
 requires = ["hatchling"]
