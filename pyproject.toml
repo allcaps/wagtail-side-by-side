@@ -1,0 +1,17 @@
+[project]
+name = "wagtail-side-by-side"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Coen van der Kamp", email = "coen@fourdigits.nl" }
+]
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+wagtail-side-by-side = "wagtail_side_by_side:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
