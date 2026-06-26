@@ -1,0 +1,52 @@
+{% extends "wagtailadmin/base.html" %}
+{% load i18n wagtailadmin_tags %}
+
+{% block titletag %}{% trans "Open Side-by-Side" %}{% endblock %}
+
+{% block extra_css %}
+    {{ block.super }}
+    <style>
+        .wrapper {
+            padding-inline-start: 0;
+        }
+
+        aside#wagtail-sidebar {
+            display: none;
+        }
+
+        header {
+            display: none;
+        }
+
+        .wagtail-side-by-side-choose__prompt {
+            margin-top: 3rem;
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    {% trans "Open Side-by-Side" as page_title %}
+    {% include "wagtailadmin/shared/header.html" with title=page_title icon="globe" %}
+
+    <div class="nice-padding">
+        <p class="wagtail-side-by-side-choose__prompt">{% trans "Choose a translation:" %}</p>
+
+        {% if pages %}
+            <ul class="listing">
+                {% for item in pages %}
+                    <li>
+                        <a href="{{ item.edit_url }}">
+                            {{ item.locale.get_display_name }}
+                            {% if item.is_current %}
+                                <span class="status-tag">{% trans "current" %}</span>
+                            {% endif %}
+                        </a>
+                        <span class="help-block">{{ item.page.get_admin_display_title }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>{% trans "No editable language versions are available for this page." %}</p>
+        {% endif %}
+    </div>
+{% endblock %}
