@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Shared Squares</title>
+  <style>
+    body {
+      margin: 0;
+      height: 2000px; /* Tall content */
+      position: relative;
+      font-family: sans-serif;
+    }
+
+    .square {
+      width: 100px;
+      height: 100px;
+      position: absolute;
+      cursor: grab;
+      border: 2px solid black;
+      border-radius: 12px;
+    }
+
+    #svgLine {
+      position: fixed;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      z-index: 1000;
+    }
+  </style>
+</head>
+<body>
+  <svg id="svgLine" width="100%" height="100%"></svg>
+
+  <div id="square" class="square"></div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const role = params.get('role') || 'unknown';
+    const square = document.getElementById('square');
+    const svg = document.getElementById('svgLine');
+    const windowId = `${role}-${Math.random().toString(36).slice(2)}`;
+    let lastWindowState = {};
+    let lastSquareState = {};
+
+    const color = role === 'main' ? 'red' : 'blue';
+    square.style.backgroundColor = color;
+
+    // Load or set initial square positions
+    let squarePos = JSON.parse(localStorage.getItem(`${role}Square`) || '{"x": 100, "y": 100}');
+    square.style.left = squarePos.x + 'px';
+    square.style.top = squarePos.y + 'px';
+
+    // Get window state
+    function getWindowInfo() {
+      return {
+        id: windowId,
+        role,
+        screenX: window.screenX,
+        screenY: window.screenY,
+        outerWidth: window.outerWidth,
+        outerHeight: window.outerHeight,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+      };
+    }
+
+    // Update window state in localStorage
+    function updateWindowState() {
+      const current = getWindowInfo();
+      if (JSON.stringify(current) !== JSON.stringify(lastWindowState)) {
+        lastWindowState = current;
+        localStorage.setItem(`${role}Window`, JSON.stringify(current));
+        drawLine();
+      }
+    }
+
+    // Update square state in localStorage
+    function updateSquareState() {
+      const rect = square.getBoundingClientRect();
+      const scrollX = window.scrollX;
+      const scrollY = window.scrollY;
+      const state = { x: rect.left + scrollX, y: rect.top + scrollY };
+      if (JSON.stringify(state) !== JSON.stringify(lastSquareState)) {
+        lastSquareState = state;
+        localStorage.setItem(`${role}Square`, JSON.stringify(state));
+        drawLine();
+      }
+    }
+
+    // Draw curvy line between the squares
+    function drawLine() {
+      const mySquare = JSON.parse(localStorage.getItem(`${role}Square`) || '{}');
+      const theirRole = role === 'main' ? 'second' : 'main';
+      const theirSquare = JSON.parse(localStorage.getItem(`${theirRole}Square`) || '{}');
+      const theirWindow = JSON.parse(localStorage.getItem(`${theirRole}Window`) || '{}');
+
+      if (!mySquare.x || !theirSquare.x) return;
+
+      // Get coordinates relative to current viewport
+      const myX = mySquare.x - window.scrollX + 50;  // center of square
+      const myY = mySquare.y - window.scrollY + 50;
+      const theirX = theirSquare.x - (theirWindow.scrollX || 0) + 50 + (theirWindow.screenX - window.screenX);
+      const theirY = theirSquare.y - (theirWindow.scrollY || 0) + 50 + (theirWindow.screenY - window.screenY);
+
+      // Determine which window is on the left and which on the right
+      const leftX = (window.screenX < theirWindow.screenX) ? myX : theirX;
+      const rightX = (window.screenX < theirWindow.screenX) ? theirX : myX;
+
+      // Use the correct control points based on left/right
+      if (window.screenX < theirWindow.screenX) {
+        // Current window is on the left
+        svg.innerHTML = `
+          <rect class="clickable" x="${myX - 50}" y="${myY - 50}" width="100" height="100" fill="${color}" />
+          <rect class="clickable" x="${theirX - 50}" y="${theirY - 50}" width="100" height="100" fill="${color === 'red' ? 'blue' : 'red'}" />
+          <path d="M ${myX},${myY} C ${myX + 100},${myY} ${theirX - 100},${theirY} ${theirX},${theirY}"
+                stroke="black" stroke-width="2" fill="none" />
+        `;
+      } else {
+        // Current window is on the right
+        svg.innerHTML = `
+          <rect class="clickable" x="${theirX - 50}" y="${theirY - 50}" width="100" height="100" fill="${color === 'red' ? 'blue' : 'red'}" />
+          <rect class="clickable" x="${myX - 50}" y="${myY - 50}" width="100" height="100" fill="${color}" />
+          <path d="M ${theirX},${theirY} C ${theirX + 100},${theirY} ${myX - 100},${myY} ${myX},${myY}"
+                stroke="black" stroke-width="2" fill="none" />
+        `;
+      }
+
+      // Add event listener to the rectangles for clicking
+      const clickableRects = document.querySelectorAll('.clickable');
+      clickableRects.forEach((rect) => {
+        rect.addEventListener('click', function(e) {
+          const rectX = parseFloat(rect.getAttribute('x')) + 50; // center of rectangle
+          const rectY = parseFloat(rect.getAttribute('y')) + 50;
+          // Simulate dragging behavior
+          square.style.left = (rectX - 50) + 'px';
+          square.style.top = (rectY - 50) + 'px';
+          updateSquareState();
+        });
+      });
+    }
+
+    // Drag handling
+    let dragging = false;
+    let offset = { x: 0, y: 0 };
+
+    square.addEventListener('mousedown', (e) => {
+      dragging = true;
+      offset.x = e.clientX - square.offsetLeft;
+      offset.y = e.clientY - square.offsetTop;
+      square.style.cursor = 'grabbing';
+    });
+
+    window.addEventListener('mouseup', () => {
+      dragging = false;
+      square.style.cursor = 'grab';
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      square.style.left = (e.clientX - offset.x) + 'px';
+      square.style.top = (e.clientY - offset.y) + 'px';
+      updateSquareState();
+    });
+
+    // Sync + draw
+    window.addEventListener('scroll', drawLine);
+    window.addEventListener('resize', () => {
+      updateWindowState();
+      drawLine();
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (e.key.includes('Square') || e.key.includes('Window')) {
+        drawLine();
+      }
+    });
+
+    setInterval(() => {
+      updateWindowState();
+      updateSquareState();
+    }, 50);
+
+    updateWindowState();
+    updateSquareState();
+    drawLine();
+  </script>
+</body>
+</html>
