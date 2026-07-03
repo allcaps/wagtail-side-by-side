@@ -5,18 +5,15 @@
 Build wagtail-side-by-side as a Wagtail admin enhancement for desktop
 multilingual page editing. V1 uses Wagtail’s existing i18n and Simple
 Translation foundations, adds a Side-by-Side launcher in the normal
-Wagtail UI, opens normal Wagtail edit forms in coordinated browser
-windows, and provides a chooser window at choose/<page_id>/.
+Wagtail UI, and opens normal Wagtail edit forms in one admin shell with
+same-origin iframe panes.
 
 Out of scope for V1: machine translation, copy-to-translation
 behavior, preview mode, mobile layout, custom save/publish behavior,
-server-side session persistence, and guaranteed OS-level window
-control.
+server-side session persistence, and detached OS-level window control.
 
-Browser note: Side-by-Side requires the browser to allow multiple popup
-windows for the Wagtail admin origin. The launcher should state this
-requirement clearly and fail with a visible message when the browser blocks
-one of the windows.
+Browser note: iframe mode requires the project to allow same-origin admin
+framing, for example with X_FRAME_OPTIONS = "SAMEORIGIN".
 
 ## Key Changes
 
@@ -45,6 +42,7 @@ one of the windows.
   directly through JavaScript.
 
 - [ ] Add package templates/static assets for:
+    - [x] iframe shell admin view,
     - [x] basic language chooser window,
     - [x] basic launch JavaScript,
     - [x] basic focused edit-mode CSS,
@@ -78,18 +76,9 @@ one of the windows.
 
 - [x] Launcher behavior:
     - [x] The Wagtail action button is rendered in the regular admin UI.
-    - [x] Its click handler creates a new session id and opens:
-        - the current page’s normal Wagtail edit URL with ?
-          side_by_side=1&session=<uuid>,
-
-        - /admin/side-by-side/choose/<page_id>/?session=<uuid>.
-
-    - [x] The original Wagtail tab remains untouched and is not part of
-      the session.
-    - [x] If popup windows are blocked, the launcher fails with a
-      visible message instead of navigating the current tab.
-    - [ ] Add a visible disclaimer/help text that users must allow
-      popups for the Wagtail admin origin.
+    - [x] Its href opens /admin/side-by-side/<page_id>/.
+    - [x] The shell renders the current page edit view and chooser in
+      iframe panes.
 
 - [ ] Chooser behavior:
     - [x] choose/<page_id>/ treats page_id as any page in a Wagtail
@@ -102,7 +91,13 @@ one of the windows.
     - [ ] Selecting a language opens that peer page’s normal edit URL in
       Side-by-Side mode and closes/replaces the chooser window.
 
-- [ ] Window/session behavior:
+- [ ] Iframe shell behavior:
+    - [x] Parent shell owns pane state and open page ids.
+    - [x] Chooser selections add edit panes without popup windows.
+    - [x] Edit panes can request a chooser or close themselves through
+      postMessage.
+
+- [ ] Legacy window/session behavior:
     - [x] Use BroadcastChannel keyed by session id as the primary shared-
       state channel.
 

@@ -1,0 +1,128 @@
+{% extends "wagtailadmin/base.html" %}
+{% load i18n static %}
+
+{% block titletag %}{% trans "Side-by-Side" %}: {{ page.get_admin_display_title }}{% endblock %}
+
+{% block extra_css %}
+    {{ block.super }}
+    <style>
+        .wrapper {
+            padding-inline-start: 0;
+        }
+
+        aside#wagtail-sidebar,
+        header {
+            display: none;
+        }
+
+        .content-wrapper,
+        .content {
+            block-size: 100vh;
+            padding: 0;
+        }
+
+        .wagtail-side-by-side-shell {
+            block-size: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .wagtail-side-by-side-shell__bar {
+            align-items: center;
+            background: var(--w-color-surface-page);
+            border-block-end: 1px solid var(--w-color-border-furniture);
+            display: flex;
+            flex: 0 0 auto;
+            gap: 1rem;
+            min-block-size: 3.5rem;
+            padding: 0 1rem;
+        }
+
+        .wagtail-side-by-side-shell__title {
+            font-size: 1rem;
+            font-weight: 700;
+            margin: 0;
+        }
+
+        .wagtail-side-by-side-shell__panes {
+            display: grid;
+            flex: 1 1 auto;
+            grid-auto-columns: minmax(22rem, 1fr);
+            grid-auto-flow: column;
+            overflow-x: auto;
+        }
+
+        .wagtail-side-by-side-shell__pane {
+            border-inline-end: 1px solid var(--w-color-border-furniture);
+            display: flex;
+            flex-direction: column;
+            min-inline-size: 22rem;
+            overflow: hidden;
+        }
+
+        .wagtail-side-by-side-shell__pane-header {
+            align-items: center;
+            background: var(--w-color-surface-header);
+            border-block-end: 1px solid var(--w-color-border-furniture);
+            display: flex;
+            flex: 0 0 auto;
+            gap: 0.5rem;
+            justify-content: space-between;
+            min-block-size: 2.75rem;
+            padding: 0 0.75rem;
+        }
+
+        .wagtail-side-by-side-shell__pane-title {
+            font-weight: 700;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .wagtail-side-by-side-shell__frame {
+            border: 0;
+            flex: 1 1 auto;
+            inline-size: 100%;
+            min-block-size: 0;
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div
+        class="wagtail-side-by-side-shell"
+        data-side-by-side-shell
+        data-origin-page-id="{{ page.id }}"
+        data-choose-url="{{ choose_url }}"
+    >
+        <div class="wagtail-side-by-side-shell__bar">
+            <h1 class="wagtail-side-by-side-shell__title">{% trans "Side-by-Side" %}: {{ page.get_admin_display_title }}</h1>
+            <button class="button button-small button-secondary" type="button" data-side-by-side-add-translation>
+                {% trans "Open a translation" %}
+            </button>
+        </div>
+
+        <div class="wagtail-side-by-side-shell__panes" data-side-by-side-panes>
+            <section class="wagtail-side-by-side-shell__pane" data-side-by-side-pane data-pane-id="pane-0" data-pane-type="edit" data-page-id="{{ page.id }}">
+                <div class="wagtail-side-by-side-shell__pane-header">
+                    <span class="wagtail-side-by-side-shell__pane-title">{{ page.locale.get_display_name }} - {{ page.get_admin_display_title }}</span>
+                </div>
+                <iframe class="wagtail-side-by-side-shell__frame" src="{{ edit_url }}" title="{{ page.locale.get_display_name }} {{ page.get_admin_display_title }}"></iframe>
+            </section>
+
+            <section class="wagtail-side-by-side-shell__pane" data-side-by-side-pane data-pane-id="chooser" data-pane-type="chooser">
+                <div class="wagtail-side-by-side-shell__pane-header">
+                    <span class="wagtail-side-by-side-shell__pane-title">{% trans "Choose a translation" %}</span>
+                    <button class="button button-small button-secondary" type="button" data-side-by-side-close-pane>{% trans "Close" %}</button>
+                </div>
+                <iframe class="wagtail-side-by-side-shell__frame" src="{{ choose_url }}" title="{% trans "Choose a translation" %}"></iframe>
+            </section>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    {{ block.super }}
+    <script src="{% static 'wagtail_side_by_side/js/shell.js' %}"></script>
+{% endblock %}

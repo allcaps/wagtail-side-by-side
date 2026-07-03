@@ -33,6 +33,10 @@
     return "edit";
   }
 
+  function isEmbedded() {
+    return getParams().get("embedded") === "1" && window.parent !== window;
+  }
+
   function getWindowId(sessionId) {
     if (window.name && window.name.startsWith("wagtail-side-by-side-")) {
       return window.name;
@@ -299,6 +303,15 @@
       closeMenu();
 
       if (action.dataset.sideBySideAction === "add-language") {
+        if (session.meta.embedded) {
+          window.parent.postMessage({
+            wagtailSideBySide: true,
+            type: "translation:add",
+            paneId: session.meta.paneId,
+          }, window.location.origin);
+          return;
+        }
+
         const chooser = window.open(
           getChooseUrl(session),
           `wagtail-side-by-side-choose-${session.meta.sessionId}-${Date.now()}`,
@@ -312,6 +325,15 @@
       }
 
       if (action.dataset.sideBySideAction === "close-window") {
+        if (session.meta.embedded) {
+          window.parent.postMessage({
+            wagtailSideBySide: true,
+            type: "pane:close",
+            paneId: session.meta.paneId,
+          }, window.location.origin);
+          return;
+        }
+
         window.close();
       }
     });
@@ -718,9 +740,75 @@
     session.getScrollContainer = getScrollContainer;
   }
 
+  function startEmbeddedSession(params) {
+    const meta = {
+      embedded: true,
+      sessionId: params.get("session") || "embedded",
+      windowId: params.get("pane") || getWindowId("embedded"),
+      paneId: params.get("pane"),
+      role: getRole(),
+      pageId: getPageIdFromPath(),
+      originPageId: params.get("origin_page"),
+      openPageIds: params.getAll("open_pages"),
+      slot: params.get("slot"),
+    };
+
+    window.wagtailSideBySideSession = {
+      channel: {
+        postMessage(message) {
+          if (message.type !== "marker:active") {
+            return;
+          }
+
+          window.parent.postMessage({
+            wagtailSideBySide: true,
+            type: "field:active",
+            paneId: meta.paneId,
+            marker: message.marker,
+          }, window.location.origin);
+        },
+      },
+      meta,
+      getOpenPageIds() {
+        return this.meta.openPageIds;
+      },
+      getChooseUrl() {
+        return getChooseUrl(this);
+      },
+      getParticipants() {
+        return [];
+      },
+    };
+
+    if (meta.role === "edit") {
+      installUserBarMenu(window.wagtailSideBySideSession);
+      installScrollSync(window.wagtailSideBySideSession);
+    }
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) {
+        return;
+      }
+
+      const message = event.data || {};
+      if (
+        message.wagtailSideBySide
+        && message.type === "field:align"
+        && window.wagtailSideBySideSession.alignToMarker
+      ) {
+        window.wagtailSideBySideSession.alignToMarker(message.marker);
+      }
+    });
+  }
+
   function startSession() {
     const params = getParams();
     if (params.get("side_by_side") !== "1") {
+      return;
+    }
+
+    if (isEmbedded()) {
+      startEmbeddedSession(params);
       return;
     }
 

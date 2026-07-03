@@ -8,6 +8,33 @@ from wagtail.admin.auth import permission_denied
 from wagtail.models import Page
 
 
+def side_by_side(request, page_id):
+    page = get_object_or_404(Page.objects.select_related("locale"), id=page_id)
+    if not page.permissions_for_user(request.user).can_edit():
+        return permission_denied(request)
+
+    edit_url = get_side_by_side_edit_url(
+        page,
+        "",
+        page.id,
+        {page.id},
+        0,
+        embedded=True,
+        pane="pane-0",
+    )
+    choose_url = get_choose_url(page, {page.id}, embedded=True)
+
+    return render(
+        request,
+        "wagtail_side_by_side/side_by_side.html",
+        {
+            "page": page,
+            "edit_url": edit_url,
+            "choose_url": choose_url,
+        },
+    )
+
+
 def choose_language(request, page_id):
     page = get_object_or_404(Page.objects.select_related("locale"), id=page_id)
     if not page.permissions_for_user(request.user).can_edit():
@@ -31,6 +58,7 @@ def choose_language(request, page_id):
                     page.id,
                     open_page_ids | {translation.id},
                     slot,
+                    embedded=request.GET.get("embedded") == "1",
                 ),
                 "is_current": translation.id == page.id,
             }
@@ -43,6 +71,7 @@ def choose_language(request, page_id):
             "page": page,
             "session_id": session_id,
             "pages": pages,
+            "embedded": request.GET.get("embedded") == "1",
         },
     )
 
@@ -70,15 +99,41 @@ def get_editable_translations(page, user):
     ]
 
 
-def get_side_by_side_edit_url(page, session_id, origin_page_id, open_page_ids, slot):
+def get_choose_url(page, open_page_ids, embedded=False):
     query = {
         "side_by_side": "1",
-        "session": session_id,
+        "origin_page": page.id,
+        "open_pages": sorted(open_page_ids),
+    }
+    if embedded:
+        query["embedded"] = "1"
+
+    query_string = urlencode(query, doseq=True)
+    return f"{reverse('wagtail_side_by_side:choose', args=[page.id])}?{query_string}"
+
+
+def get_side_by_side_edit_url(
+    page,
+    session_id,
+    origin_page_id,
+    open_page_ids,
+    slot,
+    embedded=False,
+    pane=None,
+):
+    query = {
+        "side_by_side": "1",
         "origin_page": origin_page_id,
         "open_pages": sorted(open_page_ids),
     }
+    if session_id:
+        query["session"] = session_id
     if slot is not None:
         query["slot"] = slot
+    if embedded:
+        query["embedded"] = "1"
+    if pane:
+        query["pane"] = pane
 
     query_string = urlencode(query, doseq=True)
     return f"{reverse('wagtailadmin_pages:edit', args=[page.id])}?{query_string}"

@@ -27,6 +27,18 @@ python tests/test_project/manage.py create_demo_content
 python tests/test_project/manage.py runserver
 ```
 
+## Iframe side-by-side mode
+
+The current implementation opens `/admin/side-by-side/<page_id>/` as a single Wagtail admin shell with edit and chooser panes in same-origin iframes.
+
+Projects using the iframe shell must allow same-origin admin framing. The demo project sets:
+
+```python
+X_FRAME_OPTIONS = "SAMEORIGIN"
+```
+
+The child edit frames still receive `side_by_side=1&embedded=1`, which hides Wagtail chrome and enables parent/iframe `postMessage` sync for field focus and scrolling.
+
 ## Inspecting Side-by-Side session state
 
 In any Side-by-Side window, open DevTools and inspect the runtime object:

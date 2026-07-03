@@ -8,7 +8,7 @@ from django.utils.translation import gettext_lazy as _
 from wagtail import hooks
 from wagtail.admin import widgets as wagtailadmin_widgets
 
-from .views import choose_language
+from .views import choose_language, side_by_side
 
 
 def page_can_open_side_by_side(page, user):
@@ -26,6 +26,10 @@ def get_choose_url(page):
     return f"{reverse('wagtail_side_by_side:choose', args=[page.id])}?{query_string}"
 
 
+def get_side_by_side_url(page):
+    return reverse("wagtail_side_by_side:shell", args=[page.id])
+
+
 def get_edit_url(page):
     query_string = urlencode(
         {
@@ -39,7 +43,7 @@ def get_edit_url(page):
 
 def get_button_attrs(page):
     return {
-        "data-side-by-side-launch": "true",
+        "data-side-by-side-shell": "true",
         "data-side-by-side-edit-url": get_edit_url(page),
         "data-side-by-side-choose-url": get_choose_url(page),
     }
@@ -48,6 +52,7 @@ def get_button_attrs(page):
 @hooks.register("register_admin_urls")
 def register_admin_urls():
     urls = [
+        path("<int:page_id>/", side_by_side, name="shell"),
         path("choose/<int:page_id>/", choose_language, name="choose"),
     ]
 
@@ -76,7 +81,7 @@ def page_header_buttons(page, user, view_name, next_url=None):
     if page_can_open_side_by_side(page, user):
         yield wagtailadmin_widgets.Button(
             _("Open Side-by-Side"),
-            "#side-by-side-requires-javascript",
+            get_side_by_side_url(page),
             icon_name="globe",
             attrs=get_button_attrs(page),
             priority=80,
@@ -88,7 +93,7 @@ def page_listing_more_buttons(page, user, next_url=None):
     if page_can_open_side_by_side(page, user):
         yield wagtailadmin_widgets.Button(
             _("Open Side-by-Side"),
-            "#side-by-side-requires-javascript",
+            get_side_by_side_url(page),
             icon_name="globe",
             attrs=get_button_attrs(page),
             priority=80,

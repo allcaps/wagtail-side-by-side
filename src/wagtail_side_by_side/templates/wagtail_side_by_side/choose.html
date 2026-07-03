@@ -35,7 +35,14 @@
             <ul class="listing">
                 {% for item in pages %}
                     <li>
-                        <a href="{{ item.edit_url }}">
+                        <a
+                            href="{{ item.edit_url }}"
+                            {% if embedded %}
+                                data-side-by-side-open-translation
+                                data-page-id="{{ item.page.id }}"
+                                data-title="{{ item.locale.get_display_name }} - {{ item.page.get_admin_display_title }}"
+                            {% endif %}
+                        >
                             {{ item.locale.get_display_name }}
                             {% if item.is_current %}
                                 <span class="status-tag">{% trans "current" %}</span>
@@ -49,4 +56,29 @@
             <p>{% trans "No editable language versions are available for this page." %}</p>
         {% endif %}
     </div>
+{% endblock %}
+
+{% block extra_js %}
+    {{ block.super }}
+    {% if embedded %}
+        <script>
+            document.addEventListener("click", function(event) {
+                var link = event.target.closest("[data-side-by-side-open-translation]");
+                if (!link || window.parent === window) {
+                    return;
+                }
+
+                event.preventDefault();
+                window.parent.postMessage({
+                    wagtailSideBySide: true,
+                    type: "translation:open",
+                    translation: {
+                        pageId: link.getAttribute("data-page-id"),
+                        title: link.getAttribute("data-title"),
+                        url: link.href
+                    }
+                }, window.location.origin);
+            });
+        </script>
+    {% endif %}
 {% endblock %}
