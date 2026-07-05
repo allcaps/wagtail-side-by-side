@@ -1,72 +1,25 @@
 (function () {
-  function makeSessionId() {
-    if (window.crypto && window.crypto.randomUUID) {
-      return window.crypto.randomUUID();
-    }
-    return "sbs-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-  }
-
-  function withSession(url, sessionId, slot) {
+  function withNext(url) {
     const nextUrl = new URL(url, window.location.origin);
-    nextUrl.searchParams.set("session", sessionId);
-    nextUrl.searchParams.set("slot", slot);
-    return nextUrl.toString();
+    nextUrl.searchParams.set(
+      "next",
+      `${window.location.pathname}${window.location.search}${window.location.hash}`,
+    );
+    return `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
   }
 
-  function getWindowFeatures(position) {
-    const availableWidth = window.screen.availWidth || window.screen.width;
-    const availableHeight = window.screen.availHeight || window.screen.height;
-    const left = window.screen.availLeft || 0;
-    const top = window.screen.availTop || 0;
-    const width = Math.floor(availableWidth / 2);
-
-    if (position === "left") {
-      return `popup=yes,width=${width},height=${availableHeight},left=${left},top=${top}`;
-    }
-
-    return `popup=yes,width=${availableWidth - width},height=${availableHeight},left=${left + width},top=${top}`;
-  }
-
-  function launchSideBySide(event) {
-    const trigger = event.target.closest("[data-side-by-side-launch]");
+  function launchSideBySideShell(event) {
+    const trigger = event.target.closest("[data-side-by-side-shell]");
     if (!trigger) {
       return;
     }
 
-    const editUrl = trigger.getAttribute("data-side-by-side-edit-url");
-    const chooseUrl = trigger.getAttribute("data-side-by-side-choose-url");
-    if (!editUrl || !chooseUrl) {
+    const url = trigger.getAttribute("href");
+    if (!url) {
       return;
     }
 
-    event.preventDefault();
-
-    const sessionId = makeSessionId();
-    const editWindow = window.open(
-      "",
-      `wagtail-side-by-side-edit-${sessionId}`,
-      getWindowFeatures("left"),
-    );
-    const chooseWindow = window.open(
-      "",
-      `wagtail-side-by-side-choose-${sessionId}`,
-      getWindowFeatures("right"),
-    );
-
-    if (!editWindow || !chooseWindow) {
-      if (editWindow) {
-        editWindow.close();
-      }
-      if (chooseWindow) {
-        chooseWindow.close();
-      }
-      window.alert("Side-by-Side needs permission to open two windows.");
-      return;
-    }
-
-    editWindow.location.href = withSession(editUrl, sessionId, 0);
-    chooseWindow.location.href = withSession(chooseUrl, sessionId, 1);
-    chooseWindow.focus();
+    trigger.setAttribute("href", withNext(url));
   }
 
   function applySideBySideMode() {
@@ -94,7 +47,7 @@
     document.head.appendChild(style);
   }
 
-  document.addEventListener("click", launchSideBySide);
+  document.addEventListener("click", launchSideBySideShell);
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", applySideBySideMode);

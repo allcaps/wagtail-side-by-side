@@ -98,11 +98,8 @@ framing, for example with X_FRAME_OPTIONS = "SAMEORIGIN".
       postMessage.
 
 - [ ] Legacy window/session behavior:
-    - [x] Use BroadcastChannel keyed by session id as the primary shared-
-      state channel.
-
-    - [ ] Use localStorage/storage events only as a fallback or for
-      browser-window prototype ideas.
+    - [x] Superseded by iframe shell behavior; old detached-window shared
+      state code has been removed.
 
     - [x] Maintain ordered participants with window id, page id,
       role, screen geometry, scroll state, and heartbeat timestamp.

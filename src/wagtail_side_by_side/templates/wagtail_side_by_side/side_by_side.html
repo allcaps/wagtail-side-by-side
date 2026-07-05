@@ -1,7 +1,7 @@
 {% extends "wagtailadmin/base.html" %}
-{% load i18n static %}
+{% load i18n static wagtailadmin_tags %}
 
-{% block titletag %}{% trans "Side-by-Side" %}: {{ page.get_admin_display_title }}{% endblock %}
+{% block titletag %}{% trans "Side-by-Side" %}{% endblock %}
 
 {% block extra_css %}
     {{ block.super }}
@@ -43,6 +43,43 @@
             font-size: 1rem;
             font-weight: 700;
             margin: 0;
+        }
+
+        .wagtail-side-by-side-shell__back {
+            align-items: center;
+            display: inline-flex;
+            gap: 0.25rem;
+        }
+
+        .wagtail-side-by-side-shell__back .icon {
+            block-size: 1em;
+            inline-size: 1em;
+        }
+
+        .wagtail-side-by-side-shell__modes {
+            align-items: center;
+            display: inline-flex;
+            gap: 0.125rem;
+        }
+
+        .wagtail-side-by-side-shell__mode {
+            align-items: center;
+            display: inline-flex;
+            gap: 0.25rem;
+        }
+
+        .wagtail-side-by-side-shell__mode .icon {
+            block-size: 1em;
+            inline-size: 1em;
+        }
+
+        .wagtail-side-by-side-shell__mode[aria-pressed="true"] {
+            background: var(--w-color-surface-button-default);
+            color: var(--w-color-text-button);
+        }
+
+        .wagtail-side-by-side-shell__add-translation {
+            margin-inline-start: auto;
         }
 
         .wagtail-side-by-side-shell__panes {
@@ -95,10 +132,31 @@
         data-side-by-side-shell
         data-origin-page-id="{{ page.id }}"
         data-choose-url="{{ choose_url }}"
+        data-next-url="{{ next_url }}"
+        data-translation-page-ids="{{ editable_translation_ids|join:',' }}"
     >
         <div class="wagtail-side-by-side-shell__bar">
-            <h1 class="wagtail-side-by-side-shell__title">{% trans "Side-by-Side" %}: {{ page.get_admin_display_title }}</h1>
-            <button class="button button-small button-secondary" type="button" data-side-by-side-add-translation>
+            <button class="button button-small button-secondary wagtail-side-by-side-shell__back" type="button" data-side-by-side-back>
+                {% icon name="arrow-left" %}
+                {% trans "Back" %}
+            </button>
+            <h1 class="wagtail-side-by-side-shell__title">{% trans "Side-by-Side" %}</h1>
+            <div class="wagtail-side-by-side-shell__modes" role="group" aria-label="{% trans "View mode" %}">
+                <button class="button button-small button-secondary wagtail-side-by-side-shell__mode" type="button" aria-pressed="true" data-side-by-side-view-mode="edit">
+                    {% icon name="edit" %}
+                    {% trans "Edit" %}
+                </button>
+                <button class="button button-small button-secondary wagtail-side-by-side-shell__mode" type="button" aria-pressed="false" data-side-by-side-view-mode="preview:mobile" aria-label="{% trans "Preview in mobile size" %}">
+                    {% icon name="mobile-alt" %}
+                </button>
+                <button class="button button-small button-secondary wagtail-side-by-side-shell__mode" type="button" aria-pressed="false" data-side-by-side-view-mode="preview:tablet" aria-label="{% trans "Preview in tablet size" %}">
+                    {% icon name="tablet-alt" %}
+                </button>
+                <button class="button button-small button-secondary wagtail-side-by-side-shell__mode" type="button" aria-pressed="false" data-side-by-side-view-mode="preview:desktop" aria-label="{% trans "Preview in desktop size" %}">
+                    {% icon name="desktop" %}
+                </button>
+            </div>
+            <button class="button button-small button-secondary wagtail-side-by-side-shell__add-translation" type="button" data-side-by-side-add-translation>
                 {% trans "Open a translation" %}
             </button>
         </div>
@@ -107,6 +165,7 @@
             <section class="wagtail-side-by-side-shell__pane" data-side-by-side-pane data-pane-id="pane-0" data-pane-type="edit" data-page-id="{{ page.id }}">
                 <div class="wagtail-side-by-side-shell__pane-header">
                     <span class="wagtail-side-by-side-shell__pane-title">{{ page.locale.get_display_name }} - {{ page.get_admin_display_title }}</span>
+                    <button class="button button-small button-secondary" type="button" data-side-by-side-close-pane>{% trans "Close" %}</button>
                 </div>
                 <iframe class="wagtail-side-by-side-shell__frame" src="{{ edit_url }}" title="{{ page.locale.get_display_name }} {{ page.get_admin_display_title }}"></iframe>
             </section>

@@ -1,4 +1,4 @@
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 from uuid import uuid4
 
 from django.shortcuts import get_object_or_404, render
@@ -13,6 +13,7 @@ def side_by_side(request, page_id):
     if not page.permissions_for_user(request.user).can_edit():
         return permission_denied(request)
 
+    editable_translations = get_editable_translations(page, request.user)
     edit_url = get_side_by_side_edit_url(
         page,
         "",
@@ -31,6 +32,10 @@ def side_by_side(request, page_id):
             "page": page,
             "edit_url": edit_url,
             "choose_url": choose_url,
+            "editable_translation_ids": [
+                translation.id for translation in editable_translations
+            ],
+            "next_url": get_next_url(request, page),
         },
     )
 
@@ -60,7 +65,6 @@ def choose_language(request, page_id):
                     slot,
                     embedded=request.GET.get("embedded") == "1",
                 ),
-                "is_current": translation.id == page.id,
             }
         )
 
@@ -97,6 +101,20 @@ def get_editable_translations(page, user):
         for translation in translations
         if translation.permissions_for_user(user).can_edit()
     ]
+
+
+def get_next_url(request, page):
+    next_url = request.GET.get("next")
+    admin_path = reverse("wagtailadmin_home")
+    parsed_next_url = urlparse(next_url or "")
+    if (
+        parsed_next_url.path.startswith(admin_path)
+        and not parsed_next_url.scheme
+        and not parsed_next_url.netloc
+    ):
+        return next_url
+
+    return reverse("wagtailadmin_pages:edit", args=[page.id])
 
 
 def get_choose_url(page, open_page_ids, embedded=False):

@@ -4,7 +4,7 @@
 
 Wagtail Side-by-Side is an editing experience for multilingual Wagtail sites.
 
-Instead of treating one language as the source and another as the translation, Wagtail Side-by-Side allows editors to edit multiple language versions of the same page simultaneously in separate synchronized windows.
+Instead of treating one language as the source and another as the translation, Wagtail Side-by-Side allows editors to edit multiple language versions of the same page simultaneously in synchronized panes.
 
 The goal is not translation management.
 
@@ -14,8 +14,8 @@ Editors can compare content, structure, tone, completeness, and layout while wor
 
 ## Not in scope
 
-- Copy to translation -> Use Wagtail Simple Translation
-- Machine translation -> Use Wagtail Translate
+- Copy to translation: Use Wagtail Simple Translation
+- Machine translation: Use Wagtail Translate
 - Mobile -> Sorry, side-by-side works on desktop only.
 # Problem
 
@@ -49,7 +49,7 @@ Instead:
 Each language version is treated as an equal participant.
 ## Use real Wagtail edit forms
 
-Each language window is a normal Wagtail page edit form.
+Each language pane contains a normal Wagtail page edit form.
 
 Editors continue using:
 - Draft saving
@@ -60,10 +60,10 @@ Editors continue using:
 
 No custom save system is introduced.
 The package enhances editing rather than replacing Wagtail's editing lifecycle.
-## The desktop is the canvas
+## The shell is the canvas
 
-The experience is built around multiple browser windows.
-Windows are arranged side-by-side across the available screen space.
+The experience is built around a parent shell with multiple iframes.
+Panes are arranged side-by-side across the available screen space.
 
 Example:
 
@@ -79,9 +79,9 @@ NL | EN | DE | FR
 
 The vertical dimension is preserved for editing long page forms.
 
-Windows are never stacked vertically.
+Panes are never stacked vertically.
 
-Think of Wagtail side-by-side as a 'window manager'.
+Think of Wagtail side-by-side as a pane manager.
 
 # Launch Flow
 
@@ -89,9 +89,7 @@ The editor starts from a normal Wagtail page.
 
 Example: Page Actions  → Open Side-by-Side
 
-The original Wagtail tab remains untouched.
-
-A detached Side-by-Side session is opened.
+The browser navigates to the Side-by-Side shell in the current tab.
 
 Initial layout:
 
@@ -99,25 +97,23 @@ Dutch Edit | Language Chooser
 
 The current language page opens in Side-by-Side mode.
 
-The second window contains a language chooser for pages within the same translation set.
+The second pane contains a language chooser for pages within the same translation set.
 
 After selecting English:
 
 Dutch Edit | English Edit
 # Session Model
 
-The original Wagtail tab is not part of the session.
+The previous Wagtail admin URL is stored as the return target.
 
-It acts only as a launcher and safe return point.
+Leaving the Side-by-Side shell returns the editor to their original workflow.
 
-Closing all Side-by-Side windows returns the editor to their original workflow.
+The session exists in the shell and its embedded panes.
 
-The session exists only between the detached windows.
-
-Communication is performed using browser APIs such as BroadcastChannel.
+Communication is performed between the shell and iframes using `postMessage`.
 # Language Chooser
 
-The language chooser is a first-class window type.
+The language chooser is a first-class pane type.
 
 Example:
 
@@ -127,7 +123,7 @@ Selecting a language replaces the chooser:
 
 Dutch Edit | English Edit
 
-Adding another language opens a new chooser window:
+Adding another language opens a new chooser pane:
 
 Dutch Edit | English Edit | Language Chooser
 
@@ -138,7 +134,7 @@ Dutch Edit | English Edit | German Edit
 The chooser only shows languages that are not already open.
 # Side-by-Side Mode
 
-Each edit window enters a focused editing mode.
+Each edit pane enters a focused editing mode.
 
 The interface removes unnecessary Wagtail chrome such as:
 
@@ -157,61 +153,52 @@ Examples:
 - Workflow actions
 
 The focus remains on content editing.
-# The Side-by-Side Bird
+# Parent Toolbar
 
-Each Side-by-Side window contains a small floating bird control.
+The Side-by-Side shell owns the session controls.
 
-The bird is inspired by Wagtail's existing edit bird.
+Controls live in the parent page rather than inside individual iframes.
 
-The bird acts as the primary Side-by-Side interaction surface.
+The toolbar includes:
 
-Example menu:
+- Back to the stored return target
+- Edit view
+- Preview mobile
+- Preview tablet
+- Preview desktop
+- Open a translation
 
-🐦 Side-by-Side
+The "Open a translation" control is disabled when every editable translation is already open.
 
-- Add language    
-- Move left (disabled for most left window)
-- Move right (disabled for most right window)
-- Close this window
-- Close all windows
+# Pane Management
 
-The bird is intentionally small and familiar to existing Wagtail users.
+## Open a Translation
 
-No separate control window is required.
-# Window Management
-
-## Move Left
-
-Move the current language window one position to the left.
+Adds a chooser pane when another editable translation is available.
 
 Example:
 
+NL | EN | Language Chooser
+
+Selecting German becomes:
+
 NL | EN | DE
 
-Move DE left:
+## Close Pane
 
-NL | DE | EN
-## Move Right
+Remove the current language or chooser pane from the session.
 
-Move the current language window one position to the right.
-## Close This Window
+Remaining panes continue to fill the shell.
 
-Remove the current language from the session.
-
-Remaining windows are automatically rearranged.
+Closing an edit pane runs the same dirty-form protection as leaving the normal Wagtail edit page.
 
 Example:
-
-NL | EN | DE
-
-Close DE:
 
 NL | EN
-## Close All Windows
 
-Ends the Side-by-Side session.
+Close EN:
 
-The original Wagtail tab remains open.
+NL
 # Scroll Synchronization
 
 Scrolling is synchronized automatically.
@@ -226,7 +213,7 @@ Example:
 
 `body.hero.title`
 
-When the Dutch version becomes active, the English, German, and French windows align to the matching content element.
+When the Dutch version becomes active, the English, German, and French panes align to the matching content element.
 
 This allows synchronization even when content lengths differ significantly between languages.
 
@@ -291,43 +278,34 @@ Potential visualizations include:
 The active content element becomes the focal point for visual activity.
 # Preview Support
 
-The initial version focuses on editing.
-
-Future versions may introduce Side-by-Side preview mode.
-
 Example:
 
 Dutch Preview | English Preview
 
-The editing and preview experiences remain separate.
+The shell can switch all edit panes into preview mode while preserving edit state.
 # Technical Architecture
 
-## Window Types
+## Pane Types
 
-### Origin Window
+### Origin Page
 
 Normal Wagtail admin page.
 Unmodified.
-Acts only as launcher.
+Acts as launcher and return target.
 
-### Edit Window
+### Edit Pane
 
 Focused Wagtail edit interface.
 Participates in synchronization and visual flows.
 
-### Language Chooser Window
+### Language Chooser Pane
 
 Displays available languages for the translation set.
-Can be converted into an Edit Window after language selection.
+Can be converted into an Edit Pane after language selection.
 
 ## Communication
 
-Windows communicate through browser-native mechanisms.
-
-Examples:
-- BroadcastChannel
-- localStorage events
-- window references
+The shell and embedded iframes communicate using `window.postMessage`.
 
 The implementation should avoid server-side session requirements where possible.
 # Philosophy
@@ -336,4 +314,4 @@ Wagtail Side-by-Side is not a translation editor.
 
 It is a multilingual authoring environment.
 
-The package treats language versions as peers, preserves Wagtail's existing editorial workflows, and uses synchronized windows to create a shared editing space across languages.
+The package treats language versions as peers, preserves Wagtail's existing editorial workflows, and uses synchronized panes to create a shared editing space across languages.

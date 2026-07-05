@@ -1,7 +1,4 @@
 (function () {
-  const HEARTBEAT_INTERVAL = 1000;
-  const STALE_AFTER = 3500;
-  const LAYOUT_DEBOUNCE = 150;
   const SCROLL_SYNC_DEBOUNCE = 120;
   const SCROLL_SUPPRESS_MS = 600;
   const AURA_FADE_SPEED = 0.08;
@@ -37,151 +34,19 @@
     return getParams().get("embedded") === "1" && window.parent !== window;
   }
 
-  function getWindowId(sessionId) {
-    if (window.name && window.name.startsWith("wagtail-side-by-side-")) {
-      return window.name;
-    }
-    return `wagtail-side-by-side-${sessionId}-${Math.random().toString(36).slice(2)}`;
+  function getEmbeddedWindowId(params) {
+    return params.get("pane")
+      || `wagtail-side-by-side-embedded-${Math.random().toString(36).slice(2)}`;
   }
 
-  function getWindowState(meta) {
-    return {
-      ...meta,
-      screenX: window.screenX,
-      screenY: window.screenY,
-      outerWidth: window.outerWidth,
-      outerHeight: window.outerHeight,
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
-      lastSeen: Date.now(),
-    };
-  }
-
-  function getOpenPageIds(session) {
-    const pageIds = new Set(session.meta.openPageIds);
-    for (const participant of session.getParticipants()) {
-      if (participant.role === "edit" && participant.pageId) {
-        pageIds.add(participant.pageId);
-      }
-    }
-    return Array.from(pageIds).sort((left, right) => Number(left) - Number(right));
-  }
-
-  function getChooseUrl(session) {
-    const params = new URLSearchParams({
-      side_by_side: "1",
-      session: session.meta.sessionId,
-      origin_page: session.meta.originPageId,
-      slot: getNextSlot(session),
-    });
-
-    for (const pageId of getOpenPageIds(session)) {
-      params.append("open_pages", pageId);
-    }
-
-    return `/admin/side-by-side/choose/${session.meta.originPageId}/?${params.toString()}`;
-  }
-
-  function getNextSlot(session) {
-    const slots = session.getParticipants().map((participant) => Number(participant.slot));
-    const numericSlots = slots.filter((slot) => Number.isFinite(slot));
-    if (!numericSlots.length) {
-      return 0;
-    }
-    return Math.max(...numericSlots) + 1;
-  }
-
-  function getWindowFeatures(session) {
-    const participants = session.getParticipants();
-    const availableWidth = window.screen.availWidth || window.screen.width;
-    const availableHeight = window.screen.availHeight || window.screen.height;
-    const left = window.screen.availLeft || 0;
-    const top = window.screen.availTop || 0;
-    const nextSlot = getNextSlot(session);
-    const windowCount = Math.max(participants.length + 1, nextSlot + 1, 2);
-    const baseWidth = Math.floor(availableWidth / windowCount);
-    const width = nextSlot === windowCount - 1
-      ? availableWidth - baseWidth * nextSlot
-      : baseWidth;
-    const nextLeft = left + baseWidth * nextSlot;
-
-    return `popup=yes,width=${width},height=${availableHeight},left=${nextLeft},top=${top}`;
-  }
-
-  function getParticipantSignature(participants) {
-    return participants.map((participant) => participant.windowId).join("|");
-  }
-
-  function arrangeWindows(session) {
-    const participants = session.getParticipants();
-    const slot = Number(session.meta.slot);
-    const expectedWindowCount = Math.max(
-      participants.length,
-      session.meta.openPageIds.length + (session.meta.role === "chooser" ? 1 : 0),
-      Number.isFinite(slot) ? slot + 1 : 0,
-    );
-
-    if (expectedWindowCount < 2) {
-      return;
-    }
-
-    const participantIndex = participants.findIndex((participant) => {
-      return participant.windowId === session.meta.windowId;
-    });
-    const index = Number.isFinite(slot) ? slot : participantIndex;
-    if (index === -1) {
-      return;
-    }
-
-    const availableWidth = window.screen.availWidth || window.screen.width;
-    const availableHeight = window.screen.availHeight || window.screen.height;
-    const screenLeft = window.screen.availLeft || 0;
-    const screenTop = window.screen.availTop || 0;
-    const baseWidth = Math.floor(availableWidth / expectedWindowCount);
-    const width = index === expectedWindowCount - 1
-      ? availableWidth - baseWidth * index
-      : baseWidth;
-    const left = screenLeft + baseWidth * index;
-
-    try {
-      window.moveTo(left, screenTop);
-      window.resizeTo(width, availableHeight);
-    } catch (error) {
-      // Browsers may ignore or reject window management calls.
-    }
-  }
-
-  function injectStyles() {
-    if (document.getElementById("wagtail-side-by-side-userbar-styles")) {
+  function injectBaseStyles() {
+    if (document.getElementById("wagtail-side-by-side-styles")) {
       return;
     }
 
     const style = document.createElement("style");
-    style.id = "wagtail-side-by-side-userbar-styles";
+    style.id = "wagtail-side-by-side-styles";
     style.textContent = `
-      .wagtail-side-by-side-userbar {
-        position: fixed;
-        inset-block-end: 1rem;
-        inset-inline-end: 1rem;
-        z-index: 10000;
-      }
-
-      .wagtail-side-by-side-userbar .w-userbar {
-        display: block;
-      }
-
-      .wagtail-side-by-side-userbar .w-userbar-items {
-        display: none;
-      }
-
-      .wagtail-side-by-side-userbar .w-userbar--active .w-userbar-items {
-        display: block;
-      }
-
-      .wagtail-side-by-side-userbar .w-userbar__item a {
-        cursor: pointer;
-      }
-
       .wagtail-side-by-side-aura {
         z-index: 0;
       }
@@ -191,196 +56,87 @@
         background: transparent;
       }
 
-      .wagtail-side-by-side-mode .content > * {
+      .wagtail-side-by-side-mode [data-edit-form],
+      .wagtail-side-by-side-mode [data-edit-form] > * {
         position: relative;
         z-index: 1;
       }
+
+      .wagtail-side-by-side-mode .messages .buttons {
+        display: none;
+      }
+
+      .wagtail-side-by-side-mode .messages > ul > li {
+        position: relative;
+      }
+
+      .wagtail-side-by-side-mode .messages [data-side-by-side-dismiss-message] {
+        align-items: center;
+        background: transparent;
+        border: 0;
+        color: currentColor;
+        cursor: pointer;
+        display: inline-flex;
+        inset-block-start: 50%;
+        inset-inline-end: 1rem;
+        justify-content: center;
+        padding: 0.25rem;
+        position: absolute;
+        transform: translateY(-50%);
+      }
+
+      .wagtail-side-by-side-mode .messages [data-side-by-side-dismiss-message] .icon {
+        block-size: 1rem;
+        inline-size: 1rem;
+      }
+
+      .wagtail-side-by-side-preview-mode {
+        overflow: hidden;
+      }
+
+      .wagtail-side-by-side-preview-mode .form-side {
+        block-size: 100vh;
+        inline-size: 100vw !important;
+        inset: 0 !important;
+        max-inline-size: none !important;
+        min-inline-size: 0 !important;
+        position: fixed !important;
+        transform: none !important;
+        transition: none !important;
+        visibility: visible !important;
+        z-index: 1000;
+      }
+
+      .wagtail-side-by-side-preview-mode .form-side__close-button,
+      .wagtail-side-by-side-preview-mode .form-side__resize-grip-container,
+      .wagtail-side-by-side-preview-mode .w-preview__sizes {
+        display: none !important;
+      }
+
+      .wagtail-side-by-side-preview-mode [data-side-panel="preview"],
+      .wagtail-side-by-side-preview-mode .w-preview,
+      .wagtail-side-by-side-preview-mode .w-preview__area,
+      .wagtail-side-by-side-preview-mode .w-preview__wrapper {
+        block-size: 100%;
+        min-block-size: 0;
+      }
+
+      .wagtail-side-by-side-preview-mode .w-preview,
+      .wagtail-side-by-side-preview-mode .w-preview__area {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .wagtail-side-by-side-preview-mode .w-preview__wrapper {
+        flex: 1 1 auto;
+        overflow: auto;
+      }
+
+      .wagtail-side-by-side-preview-mode .w-preview__iframe {
+        min-block-size: 100%;
+      }
     `;
     document.head.appendChild(style);
-  }
-
-  function installUserBarMenu(session) {
-    injectStyles();
-
-    const root = document.createElement("aside");
-    root.className = "wagtail-side-by-side-userbar";
-    root.setAttribute("aria-labelledby", "wagtail-side-by-side-userbar-trigger");
-    root.innerHTML = `
-      <div class="w-userbar w-userbar--bottom-right" data-wagtail-userbar part="userbar">
-        <div class="w-userbar-nav">
-          <button
-            aria-controls="wagtail-side-by-side-userbar-items"
-            aria-expanded="false"
-            aria-haspopup="true"
-            class="w-userbar-trigger"
-            data-side-by-side-userbar-trigger
-            id="wagtail-side-by-side-userbar-trigger"
-            type="button"
-          >
-            <svg class="icon-wagtail w-userbar-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 225 274" fill="none">
-              <path fill="#fff" d="M194.897 79.492c-8.392-12.793-22.602-21.27-38.773-21.27-5.322 0-10.496.915-15.32 2.62a30.755 30.755 0 0 1-4.039-15.3c0-17.078 13.325-30.792 29.918-30.792 4.274 0 8.046.776 11.565 2.328 1.746-2.566 3.491-5.64 5.236-9.476 7.108 4.095 19.786 14.99 21.26 33.397L190.72 61.88l4.177 17.612Z"/>
-              <path fill="#000" d="m49.277 186.425 8.718 18.407-1.743-30.679-6.975 12.272Z"/>
-              <path fill="#000" d="m21.867 193.558 92.839-164.565C122.124 11.853 138.827 0 158.135 0c9.302 0 18.102 2.588 25.393 7.504-1.76 3.882-3.52 6.987-5.28 9.575-3.52-1.553-7.291-2.33-11.565-2.33-16.594 0-29.919 13.716-29.919 30.794 0 5.646 1.496 10.83 4.04 15.3a45.95 45.95 0 0 1 15.319-2.62c25.896 0 46.764 21.736 46.764 48.131 0 1.104-.183 2.209-.394 3.475l-.109.665h.252c-.126.906-.315 1.811-.503 2.717-.189.906-.377 1.811-.503 2.717v.259c-17.487 91.789-126.812 89.821-143.747 89.031l.112-.386-1.743-30.679-6.872 12.197-27.513 7.208Z"/>
-              <path fill="#fff" d="m99.304 170.528-2.012 1.552s66.877-11.127 77.437-67.797l-10.56 3.623s-2.765 43.99-64.865 62.622Z"/>
-              <path fill="#000" d="M185.54 42.697c3.332 0 6.034-2.781 6.034-6.211s-2.702-6.21-6.034-6.21c-3.333 0-6.034 2.78-6.034 6.21s2.701 6.21 6.034 6.21ZM204.648 41.144l-11.817 18.114h31.93l-20.113-18.114ZM56.252 174.153.456 273.202l41.847-14.025 15.692-54.345-1.743-30.679Z"/>
-            </svg>
-            <span class="w-sr-only">View Side-by-Side quick actions</span>
-          </button>
-          <ul
-            aria-labelledby="wagtail-side-by-side-userbar-trigger"
-            class="w-userbar-items"
-            id="wagtail-side-by-side-userbar-items"
-            role="menu"
-          >
-            <li class="w-userbar__item" role="presentation">
-              <a
-                href="#side-by-side-open-translation"
-                role="menuitem"
-                data-side-by-side-action="add-language"
-              >
-                <svg class="icon icon-plus w-action-icon" aria-hidden="true">
-                  <use href="#icon-plus"></use>
-                </svg>
-                Open a translation
-              </a>
-            </li>
-            <li class="w-userbar__item" role="presentation">
-              <a
-                href="#side-by-side-close-window"
-                role="menuitem"
-                data-side-by-side-action="close-window"
-              >
-                <svg class="icon icon-cross w-action-icon" aria-hidden="true">
-                  <use href="#icon-cross"></use>
-                </svg>
-                Close this window
-              </a>
-            </li>
-          </ul>
-        </div>
-      </div>
-    `;
-
-    const userbar = root.querySelector("[data-wagtail-userbar]");
-    const toggle = root.querySelector("[data-side-by-side-userbar-trigger]");
-    const menu = root.querySelector("[role='menu']");
-    const menuItems = Array.from(menu.querySelectorAll("[role='menuitem']"));
-
-    function setMenuOpen(isOpen, focusFirstItem) {
-      userbar.classList.toggle("w-userbar--active", isOpen);
-      toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
-
-      if (isOpen && focusFirstItem && menuItems.length) {
-        menuItems[0].focus();
-      }
-    }
-
-    function closeMenu() {
-      setMenuOpen(false, false);
-    }
-
-    function focusMenuItem(index) {
-      const item = menuItems[index];
-      if (item) {
-        item.focus();
-      }
-    }
-
-    root.addEventListener("click", (event) => {
-      if (event.target.closest("[data-side-by-side-userbar-trigger]")) {
-        event.stopPropagation();
-        setMenuOpen(!userbar.classList.contains("w-userbar--active"), false);
-        return;
-      }
-
-      const action = event.target.closest("[data-side-by-side-action]");
-      if (!action) {
-        return;
-      }
-
-      event.preventDefault();
-      event.stopPropagation();
-      closeMenu();
-
-      if (action.dataset.sideBySideAction === "add-language") {
-        if (session.meta.embedded) {
-          window.parent.postMessage({
-            wagtailSideBySide: true,
-            type: "translation:add",
-            paneId: session.meta.paneId,
-          }, window.location.origin);
-          return;
-        }
-
-        const chooser = window.open(
-          getChooseUrl(session),
-          `wagtail-side-by-side-choose-${session.meta.sessionId}-${Date.now()}`,
-          getWindowFeatures(session),
-        );
-        if (!chooser) {
-          window.alert("Side-by-Side needs permission to open another window.");
-          return;
-        }
-        chooser.focus();
-      }
-
-      if (action.dataset.sideBySideAction === "close-window") {
-        if (session.meta.embedded) {
-          window.parent.postMessage({
-            wagtailSideBySide: true,
-            type: "pane:close",
-            paneId: session.meta.paneId,
-          }, window.location.origin);
-          return;
-        }
-
-        window.close();
-      }
-    });
-
-    document.body.appendChild(root);
-
-    document.addEventListener("click", closeMenu);
-
-    root.addEventListener("keydown", (event) => {
-      const isOpen = userbar.classList.contains("w-userbar--active");
-
-      if (event.key === "Escape" && isOpen) {
-        event.preventDefault();
-        closeMenu();
-        toggle.focus();
-        return;
-      }
-
-      if (!isOpen && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-        event.preventDefault();
-        setMenuOpen(true, false);
-        focusMenuItem(event.key === "ArrowDown" ? 0 : menuItems.length - 1);
-        return;
-      }
-
-      if (!isOpen || !menuItems.includes(document.activeElement)) {
-        return;
-      }
-
-      const currentIndex = menuItems.indexOf(document.activeElement);
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        focusMenuItem((currentIndex + 1) % menuItems.length);
-      }
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        focusMenuItem((currentIndex - 1 + menuItems.length) % menuItems.length);
-      }
-      if (event.key === "Home") {
-        event.preventDefault();
-        focusMenuItem(0);
-      }
-      if (event.key === "End") {
-        event.preventDefault();
-        focusMenuItem(menuItems.length - 1);
-      }
-    });
   }
 
   function getMarkerKey(element) {
@@ -740,11 +496,658 @@
     session.getScrollContainer = getScrollContainer;
   }
 
+  function getEditTabsRoot() {
+    return Array.from(document.querySelectorAll('[data-controller~="w-tabs"]'))
+      .find((element) => !element.closest("[data-panel]")) || null;
+  }
+
+  function getTabId(tab) {
+    const controls = tab.getAttribute("aria-controls");
+    if (controls) {
+      return controls;
+    }
+
+    const href = tab.getAttribute("href") || "";
+    const hashIndex = href.indexOf("#");
+    return hashIndex === -1 ? null : href.slice(hashIndex + 1);
+  }
+
+  function getActiveTabId() {
+    const tabsRoot = getEditTabsRoot();
+    const activeTab = tabsRoot?.querySelector('[role="tab"][aria-selected="true"]');
+    return activeTab ? getTabId(activeTab) : null;
+  }
+
+  function installTabSync(session) {
+    if (session.meta.role !== "edit") {
+      return;
+    }
+
+    let suppressNextChange = false;
+
+    function postActiveTab() {
+      if (suppressNextChange) {
+        return;
+      }
+
+      window.parent.postMessage({
+        wagtailSideBySide: true,
+        type: "tab:active",
+        paneId: session.meta.paneId,
+        pageId: session.meta.pageId,
+        tabId: getActiveTabId(),
+      }, window.location.origin);
+    }
+
+    function selectTab(tabId) {
+      const tabsRoot = getEditTabsRoot();
+      const tab = Array.from(tabsRoot?.querySelectorAll('[role="tab"]') || [])
+        .find((candidate) => getTabId(candidate) === tabId);
+      if (!tab || tab.getAttribute("aria-selected") === "true") {
+        return;
+      }
+
+      suppressNextChange = true;
+      tab.click();
+      window.setTimeout(() => {
+        suppressNextChange = false;
+      }, 100);
+    }
+
+    document.addEventListener("w-tabs:changed", postActiveTab);
+
+    session.selectTab = selectTab;
+  }
+
+  function getDirectInputValue(element, nameSuffix) {
+    return Array.from(element.children)
+      .find((child) => {
+        return child.matches?.("input") && child.name?.endsWith(nameSuffix);
+      })?.value || "";
+  }
+
+  function getStreamFieldChildPath(child) {
+    const children = [];
+    let current = child;
+    while (current) {
+      children.unshift(current);
+      current = current.parentElement?.closest("[data-streamfield-child]");
+    }
+
+    return children.map((streamChild) => {
+      const siblings = Array.from(streamChild.parentElement?.children || [])
+        .filter((element) => element.matches?.("[data-streamfield-child]"));
+      const type = getDirectInputValue(streamChild, "-type") || "block";
+      return `${type}:${Math.max(0, siblings.indexOf(streamChild))}`;
+    }).join("/");
+  }
+
+  function normalizePanelId(panelId) {
+    return panelId
+      .replace(/block-[0-9a-f-]{36}/gi, "block-{id}")
+      .replace(/inline_child_[^-\s]+/g, "inline_child-{id}");
+  }
+
+  function getPanelSyncKey(toggle) {
+    const panelId = toggle?.getAttribute("aria-controls");
+    if (!panelId) {
+      return null;
+    }
+
+    const streamChild = toggle.closest("[data-streamfield-child]");
+    if (!streamChild) {
+      return `panel:${panelId}`;
+    }
+
+    return `stream:${getStreamFieldChildPath(streamChild)}:${normalizePanelId(panelId)}`;
+  }
+
+  function getPanelToggle(panelKey) {
+    if (!panelKey) {
+      return null;
+    }
+
+    return Array.from(document.querySelectorAll(
+      '[data-panel-toggle], .w-panel__toggle, [data-streamfield-action="SETTINGS"]',
+    ))
+      .find((toggle) => getPanelSyncKey(toggle) === panelKey) || null;
+  }
+
+  function getPanelToggleFromEvent(event) {
+    return event.target.closest(
+      '[data-panel-toggle], .w-panel__toggle, [data-streamfield-action="SETTINGS"]',
+    );
+  }
+
+  function installPanelSync(session) {
+    if (session.meta.role !== "edit") {
+      return;
+    }
+
+    const pendingPanelStates = {};
+    let suppressNextToggle = false;
+
+    function postPanelToggle(event) {
+      if (suppressNextToggle) {
+        return;
+      }
+
+      const toggle = getPanelToggleFromEvent(event);
+      const panelKey = getPanelSyncKey(toggle);
+      if (!panelKey) {
+        return;
+      }
+
+      window.parent.postMessage({
+        wagtailSideBySide: true,
+        type: "panel:toggle",
+        paneId: session.meta.paneId,
+        pageId: session.meta.pageId,
+        panelKey,
+        expanded: Boolean(event.detail?.expanded),
+      }, window.location.origin);
+    }
+
+    function setPanel(panelKey, expanded) {
+      const toggle = getPanelToggle(panelKey);
+      if (!toggle) {
+        pendingPanelStates[panelKey] = expanded;
+        return;
+      }
+
+      delete pendingPanelStates[panelKey];
+      if (toggle.getAttribute("aria-expanded") === String(expanded)) {
+        return;
+      }
+
+      suppressNextToggle = true;
+      toggle.click();
+      window.setTimeout(() => {
+        suppressNextToggle = false;
+      }, 100);
+    }
+
+    function syncPanels(panels) {
+      if (!panels || typeof panels !== "object") {
+        return;
+      }
+
+      for (const [panelKey, expanded] of Object.entries(panels)) {
+        setPanel(panelKey, expanded);
+      }
+    }
+
+    function applyPendingPanelState(event) {
+      const toggle = getPanelToggleFromEvent(event);
+      const panelKey = getPanelSyncKey(toggle);
+      if (
+        !panelKey
+        || !Object.prototype.hasOwnProperty.call(pendingPanelStates, panelKey)
+      ) {
+        return;
+      }
+
+      setPanel(panelKey, pendingPanelStates[panelKey]);
+    }
+
+    document.addEventListener("wagtail:panel-toggle", postPanelToggle);
+    document.addEventListener("wagtail:panel-init", applyPendingPanelState);
+
+    session.setPanel = setPanel;
+    session.syncPanels = syncPanels;
+  }
+
+  function installMinimapSync(session) {
+    if (session.meta.role !== "edit") {
+      return;
+    }
+
+    let suppressNextToggle = false;
+
+    function getToggle() {
+      return document.getElementById("w-minimap-toggle");
+    }
+
+    function postMinimapToggle() {
+      if (suppressNextToggle) {
+        return;
+      }
+
+      window.setTimeout(() => {
+        const toggle = getToggle();
+        if (!toggle) {
+          return;
+        }
+
+        window.parent.postMessage({
+          wagtailSideBySide: true,
+          type: "minimap:toggle",
+          paneId: session.meta.paneId,
+          pageId: session.meta.pageId,
+          expanded: toggle.getAttribute("aria-expanded") === "true",
+        }, window.location.origin);
+      }, 0);
+    }
+
+    function setMinimap(expanded) {
+      const toggle = getToggle();
+      if (!toggle || toggle.getAttribute("aria-expanded") === String(expanded)) {
+        return;
+      }
+
+      suppressNextToggle = true;
+      toggle.click();
+      window.setTimeout(() => {
+        suppressNextToggle = false;
+      }, 100);
+    }
+
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("#w-minimap-toggle")) {
+        postMinimapToggle();
+      }
+    });
+
+    session.setMinimap = setMinimap;
+  }
+
+  function getSidePanel(name) {
+    return document.querySelector(`[data-side-panel="${name}"]`);
+  }
+
+  function getSidePanelToggle(name) {
+    return document.querySelector(`[data-side-panel-toggle="${name}"]`);
+  }
+
+  function escapeSelectorValue(value) {
+    if (window.CSS?.escape) {
+      return window.CSS.escape(value);
+    }
+
+    return String(value).replace(/["\\]/g, "\\$&");
+  }
+
+  function openPreviewPanel() {
+    const panel = getSidePanel("preview");
+    if (!panel) {
+      return false;
+    }
+
+    if (panel.hidden) {
+      panel.dispatchEvent(new CustomEvent("open"));
+    }
+
+    if (panel.hidden) {
+      getSidePanelToggle("preview")?.click();
+    }
+
+    return !panel.hidden;
+  }
+
+  function closeSidePanel() {
+    const closeButton = document.querySelector("[data-form-side-close-button]");
+    if (closeButton && document.body.classList.contains("side-panel-open")) {
+      closeButton.click();
+    }
+  }
+
+  function selectPreviewSize(size) {
+    if (!size) {
+      return;
+    }
+
+    const input = document.querySelector(
+      `[data-w-preview-target="size"][value="${escapeSelectorValue(size)}"]`,
+    );
+    if (!input || input.checked) {
+      return;
+    }
+
+    input.click();
+  }
+
+  function setViewMode(message) {
+    if (message.mode === "edit") {
+      document.body.classList.remove("wagtail-side-by-side-preview-mode");
+      closeSidePanel();
+      return;
+    }
+
+    if (message.mode !== "preview" || !openPreviewPanel()) {
+      document.body.classList.remove("wagtail-side-by-side-preview-mode");
+      return;
+    }
+
+    document.body.classList.add("wagtail-side-by-side-preview-mode");
+    window.setTimeout(() => {
+      selectPreviewSize(message.size);
+    }, 0);
+  }
+
+  function createBeforeUnloadEvent() {
+    try {
+      return new BeforeUnloadEvent("beforeunload", { cancelable: true });
+    } catch (error) {
+      return new Event("beforeunload", { cancelable: true });
+    }
+  }
+
+  function getEditForms() {
+    return Array.from(document.querySelectorAll("[data-edit-form]"));
+  }
+
+  function getEmbeddedEditReturnUrl(session) {
+    const params = new URLSearchParams({
+      side_by_side: "1",
+      embedded: "1",
+      origin_page: session.meta.originPageId,
+      pane: session.meta.paneId,
+    });
+
+    if (session.meta.sessionId) {
+      params.set("session", session.meta.sessionId);
+    }
+
+    if (session.meta.slot) {
+      params.set("slot", session.meta.slot);
+    }
+
+    for (const pageId of session.meta.openPageIds) {
+      params.append("open_pages", pageId);
+    }
+
+    return `${window.location.pathname}?${params.toString()}`;
+  }
+
+  function setHiddenInput(form, name, value) {
+    let input = form.querySelector(`input[type="hidden"][name="${name}"]`);
+    if (!input) {
+      input = document.createElement("input");
+      input.type = "hidden";
+      input.name = name;
+      form.appendChild(input);
+    }
+    input.value = value;
+  }
+
+  function installEmbeddedEditRedirect(session) {
+    const returnUrl = getEmbeddedEditReturnUrl(session);
+    getEditForms().forEach((form) => {
+      setHiddenInput(form, "wagtail_side_by_side", "1");
+      setHiddenInput(form, "wagtail_side_by_side_next", returnUrl);
+    });
+  }
+
+  function getComparableFormData(form) {
+    const formData = new FormData(form);
+    [
+      "csrfmiddlewaretoken",
+      "loaded_revision_id",
+      "loaded_revision_created_at",
+      "next",
+      "wagtail_side_by_side",
+      "wagtail_side_by_side_next",
+    ].forEach((key) => formData.delete(key));
+
+    for (const key of [...formData.keys()]) {
+      const value = formData.get(key);
+      if (key.startsWith("comments-")) {
+        formData.delete(key);
+      } else if (value instanceof File) {
+        const files = formData.getAll(key).flatMap((file) => [
+          ["name", file.name],
+          ["size", `${file.size}`],
+          ["type", file.type],
+        ]);
+        formData.set(key, new URLSearchParams(files).toString());
+      }
+    }
+
+    return new URLSearchParams(formData).toString();
+  }
+
+  function installCloseDirtyCheck(session) {
+    session.closeDirtyCheck = {
+      baselineByForm: new WeakMap(),
+      userInteracted: false,
+    };
+
+    const setBaselines = () => {
+      getEditForms().forEach((form) => {
+        if (!session.closeDirtyCheck.baselineByForm.has(form)) {
+          session.closeDirtyCheck.baselineByForm.set(
+            form,
+            getComparableFormData(form),
+          );
+        }
+      });
+    };
+
+    setBaselines();
+
+    document.addEventListener("w-unsaved:watch-edits", (event) => {
+      const form = event.target?.closest?.("[data-edit-form]");
+      const initialFormData = event.detail?.initialFormData;
+      if (
+        form
+        && typeof initialFormData === "string"
+        && !session.closeDirtyCheck.userInteracted
+      ) {
+        session.closeDirtyCheck.baselineByForm.set(form, initialFormData);
+      }
+    });
+
+    ["input", "change"].forEach((eventName) => {
+      document.addEventListener(eventName, (event) => {
+        if (event.target?.closest?.("[data-edit-form]")) {
+          session.closeDirtyCheck.userInteracted = true;
+        }
+      }, true);
+    });
+  }
+
+  function hasCloseDirtyCheckEdits(session) {
+    const dirtyCheck = session.closeDirtyCheck;
+    if (!dirtyCheck) {
+      return false;
+    }
+
+    return getEditForms().some((form) => {
+      if (!dirtyCheck.baselineByForm.has(form)) {
+        dirtyCheck.baselineByForm.set(form, getComparableFormData(form));
+        return false;
+      }
+
+      return dirtyCheck.baselineByForm.get(form) !== getComparableFormData(form);
+    });
+  }
+
+  function getUnsavedControllers() {
+    const app = window.wagtail?.app;
+    if (!app?.getControllerForElementAndIdentifier) {
+      return [];
+    }
+
+    return Array.from(document.querySelectorAll('[data-controller~="w-unsaved"]'))
+      .map((element) => (
+        app.getControllerForElementAndIdentifier(element, "w-unsaved")
+      ))
+      .filter(Boolean);
+  }
+
+  function hasUnsavedControllerEdits() {
+    const controllers = getUnsavedControllers();
+    if (!controllers.length) {
+      return false;
+    }
+
+    return controllers.some((controller) => {
+      if (typeof controller.hasChanges === "function") {
+        controller.hasChanges();
+      }
+
+      if (controller.forceValue || controller.hasEditsValue) {
+        return true;
+      }
+
+      if (
+        controller.initialFormData
+        && typeof controller.formData === "string"
+      ) {
+        return controller.initialFormData !== controller.formData;
+      }
+
+      return false;
+    });
+  }
+
+  function shouldConfirmClose(session) {
+    if (hasCloseDirtyCheckEdits(session)) {
+      return true;
+    }
+
+    if (hasUnsavedControllerEdits()) {
+      return true;
+    }
+
+    const event = createBeforeUnloadEvent();
+    window.dispatchEvent(event);
+    return event.defaultPrevented
+      || (
+        event.returnValue !== undefined
+        && event.returnValue !== null
+        && event.returnValue !== ""
+        && event.returnValue !== true
+      );
+  }
+
+  function confirmClose(session, message) {
+    return !(
+      shouldConfirmClose(session)
+      && !window.confirm(message)
+    );
+  }
+
+  function postToParent(message) {
+    window.parent.postMessage({
+      wagtailSideBySide: true,
+      ...message,
+    }, window.location.origin);
+  }
+
+  function confirmPaneClose(session) {
+    if (!confirmClose(
+      session,
+      "You have unsaved changes. Close this pane and lose those changes?",
+    )) {
+      return;
+    }
+
+    postToParent({
+      type: "pane:close-confirmed",
+      paneId: session.meta.paneId,
+    });
+  }
+
+  function confirmSessionReturn(session, requestId) {
+    const confirmed = confirmClose(
+      session,
+      "You have unsaved changes. Leave Side-by-Side and lose those changes?",
+    );
+    postToParent({
+      type: confirmed ? "session:return-confirmed" : "session:return-canceled",
+      paneId: session.meta.paneId,
+      requestId,
+    });
+  }
+
+  function clearWagtailMessages() {
+    document.dispatchEvent(new CustomEvent("w-messages:clear", {
+      bubbles: true,
+      cancelable: false,
+    }));
+  }
+
+  function getMessageList() {
+    return document.querySelector(".messages [data-w-messages-target='container']");
+  }
+
+  function isDismissibleMessage(message) {
+    return (
+      message.classList.contains("success")
+      || message.classList.contains("warning")
+    );
+  }
+
+  function createMessageDismissButton() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", "Dismiss message");
+    button.setAttribute("data-side-by-side-dismiss-message", "true");
+    button.innerHTML = `
+      <svg class="icon icon-cross" aria-hidden="true">
+        <use href="#icon-cross"></use>
+      </svg>
+    `;
+    return button;
+  }
+
+  function dismissMessage(message) {
+    const messageList = getMessageList();
+    message.remove();
+
+    if (!messageList || !messageList.children.length) {
+      clearWagtailMessages();
+    }
+  }
+
+  function installMessageDismissal(session) {
+    if (session.meta.role !== "edit") {
+      return;
+    }
+
+    const messageList = getMessageList();
+    if (!messageList) {
+      return;
+    }
+
+    function addDismissButton(message) {
+      if (
+        !isDismissibleMessage(message)
+        || message.querySelector("[data-side-by-side-dismiss-message]")
+      ) {
+        return;
+      }
+
+      const button = createMessageDismissButton();
+      button.addEventListener("click", () => {
+        dismissMessage(message);
+      });
+      message.appendChild(button);
+    }
+
+    function addDismissButtons() {
+      Array.from(messageList.children).forEach((message) => {
+        if (message instanceof HTMLElement) {
+          addDismissButton(message);
+        }
+      });
+    }
+
+    addDismissButtons();
+
+    const observer = new MutationObserver(addDismissButtons);
+    observer.observe(messageList, {
+      childList: true,
+      subtree: true,
+    });
+  }
+
   function startEmbeddedSession(params) {
     const meta = {
       embedded: true,
       sessionId: params.get("session") || "embedded",
-      windowId: params.get("pane") || getWindowId("embedded"),
+      windowId: getEmbeddedWindowId(params),
       paneId: params.get("pane"),
       role: getRole(),
       pageId: getPageIdFromPath(),
@@ -769,19 +1172,20 @@
         },
       },
       meta,
-      getOpenPageIds() {
-        return this.meta.openPageIds;
-      },
-      getChooseUrl() {
-        return getChooseUrl(this);
-      },
       getParticipants() {
         return [];
       },
     };
 
     if (meta.role === "edit") {
-      installUserBarMenu(window.wagtailSideBySideSession);
+      document.body.classList.add("wagtail-side-by-side-mode");
+      injectBaseStyles();
+      installMessageDismissal(window.wagtailSideBySideSession);
+      installEmbeddedEditRedirect(window.wagtailSideBySideSession);
+      installCloseDirtyCheck(window.wagtailSideBySideSession);
+      installTabSync(window.wagtailSideBySideSession);
+      installPanelSync(window.wagtailSideBySideSession);
+      installMinimapSync(window.wagtailSideBySideSession);
       installScrollSync(window.wagtailSideBySideSession);
     }
 
@@ -798,6 +1202,65 @@
       ) {
         window.wagtailSideBySideSession.alignToMarker(message.marker);
       }
+
+      if (
+        message.wagtailSideBySide
+        && message.type === "tab:select"
+        && window.wagtailSideBySideSession.selectTab
+      ) {
+        window.wagtailSideBySideSession.selectTab(message.tabId);
+      }
+
+      if (
+        message.wagtailSideBySide
+        && message.type === "panel:set"
+        && window.wagtailSideBySideSession.setPanel
+      ) {
+        window.wagtailSideBySideSession.setPanel(
+          message.panelKey || message.panelId,
+          message.expanded,
+        );
+      }
+
+      if (
+        message.wagtailSideBySide
+        && message.type === "panel:sync"
+        && window.wagtailSideBySideSession.syncPanels
+      ) {
+        window.wagtailSideBySideSession.syncPanels(message.panels);
+      }
+
+      if (
+        message.wagtailSideBySide
+        && message.type === "minimap:set"
+        && window.wagtailSideBySideSession.setMinimap
+      ) {
+        window.wagtailSideBySideSession.setMinimap(message.expanded);
+      }
+
+      if (
+        message.wagtailSideBySide
+        && message.type === "view:set"
+      ) {
+        setViewMode(message);
+      }
+
+      if (
+        message.wagtailSideBySide
+        && message.type === "pane:request-close"
+      ) {
+        confirmPaneClose(window.wagtailSideBySideSession);
+      }
+
+      if (
+        message.wagtailSideBySide
+        && message.type === "session:request-return"
+      ) {
+        confirmSessionReturn(
+          window.wagtailSideBySideSession,
+          message.requestId,
+        );
+      }
     });
   }
 
@@ -809,153 +1272,7 @@
 
     if (isEmbedded()) {
       startEmbeddedSession(params);
-      return;
     }
-
-    const sessionId = params.get("session");
-    if (!sessionId || !("BroadcastChannel" in window)) {
-      return;
-    }
-
-    const participants = new Map();
-    let layoutTimer = null;
-    let participantSignature = "";
-    let isSideBySideNavigation = false;
-    const meta = {
-      sessionId,
-      windowId: getWindowId(sessionId),
-      role: getRole(),
-      pageId: getPageIdFromPath(),
-      originPageId: params.get("origin_page"),
-      openPageIds: params.getAll("open_pages"),
-      slot: params.get("slot"),
-    };
-    const channel = new BroadcastChannel(`wagtail-side-by-side:${sessionId}`);
-
-    function publish(type) {
-      const participant = getWindowState(meta);
-      participants.set(meta.windowId, participant);
-      channel.postMessage({
-        type,
-        participant,
-      });
-    }
-
-    function removeStaleParticipants() {
-      let changed = false;
-      const staleBefore = Date.now() - STALE_AFTER;
-      for (const [windowId, participant] of participants) {
-        if (windowId !== meta.windowId && participant.lastSeen < staleBefore) {
-          participants.delete(windowId);
-          changed = true;
-        }
-      }
-      return changed;
-    }
-
-    function scheduleLayout() {
-      window.clearTimeout(layoutTimer);
-      layoutTimer = window.setTimeout(() => {
-        const nextSignature = getParticipantSignature(
-          window.wagtailSideBySideSession.getParticipants(),
-        );
-        if (nextSignature !== participantSignature) {
-          participantSignature = nextSignature;
-          arrangeWindows(window.wagtailSideBySideSession);
-        }
-      }, LAYOUT_DEBOUNCE);
-    }
-
-    channel.addEventListener("message", (event) => {
-      const message = event.data || {};
-      if (
-        message.type === "marker:active"
-        && message.marker
-        && message.marker.windowId !== meta.windowId
-        && window.wagtailSideBySideSession.alignToMarker
-      ) {
-        window.wagtailSideBySideSession.alignToMarker(message.marker);
-        return;
-      }
-
-      const participant = message.participant;
-      if (!participant || participant.sessionId !== sessionId) {
-        return;
-      }
-
-      if (message.type === "window:leave") {
-        participants.delete(participant.windowId);
-        scheduleLayout();
-        return;
-      }
-
-      const isNewParticipant = !participants.has(participant.windowId);
-      participants.set(participant.windowId, {
-        ...participant,
-        lastSeen: Date.now(),
-      });
-      if (isNewParticipant) {
-        scheduleLayout();
-      }
-    });
-
-    window.wagtailSideBySideSession = {
-      channel,
-      meta,
-      getOpenPageIds() {
-        return getOpenPageIds(this);
-      },
-      getChooseUrl() {
-        return getChooseUrl(this);
-      },
-      getParticipants() {
-        removeStaleParticipants();
-        return Array.from(participants.values()).sort((left, right) => {
-          const leftSlot = Number(left.slot);
-          const rightSlot = Number(right.slot);
-          if (Number.isFinite(leftSlot) && Number.isFinite(rightSlot)) {
-            return leftSlot - rightSlot || left.windowId.localeCompare(right.windowId);
-          }
-          return left.screenX - right.screenX || left.windowId.localeCompare(right.windowId);
-        });
-      },
-    };
-
-    document.addEventListener("click", (event) => {
-      const link = event.target.closest("a[href]");
-      if (!link) {
-        return;
-      }
-
-      const url = new URL(link.href, window.location.origin);
-      if (
-        url.origin === window.location.origin
-        && url.searchParams.get("side_by_side") === "1"
-        && url.searchParams.get("session") === sessionId
-      ) {
-        isSideBySideNavigation = true;
-      }
-    });
-
-    publish("window:join");
-    installUserBarMenu(window.wagtailSideBySideSession);
-    installScrollSync(window.wagtailSideBySideSession);
-    scheduleLayout();
-
-    const heartbeat = window.setInterval(() => {
-      if (removeStaleParticipants()) {
-        scheduleLayout();
-      }
-      publish("window:heartbeat");
-    }, HEARTBEAT_INTERVAL);
-
-    window.addEventListener("pagehide", () => {
-      window.clearInterval(heartbeat);
-      if (!isSideBySideNavigation) {
-        publish("window:leave");
-      }
-      channel.close();
-    });
   }
 
   if (document.readyState === "loading") {

@@ -11,10 +11,51 @@
     return Array.from(shell.querySelectorAll("[data-side-by-side-pane]"));
   }
 
+  function getEditPanes(shell) {
+    return getPanes(shell).filter((pane) => pane.dataset.paneType === "edit");
+  }
+
   function getOpenPageIds(shell) {
-    return getPanes(shell)
-      .filter((pane) => pane.dataset.paneType === "edit" && pane.dataset.pageId)
+    return getEditPanes(shell)
+      .filter((pane) => pane.dataset.pageId)
       .map((pane) => pane.dataset.pageId);
+  }
+
+  function getTranslationPageIds(shell) {
+    return (shell.dataset.translationPageIds || "")
+      .split(",")
+      .filter(Boolean);
+  }
+
+  function updateAddTranslationButton(shell) {
+    const button = shell.querySelector("[data-side-by-side-add-translation]");
+    if (!button) {
+      return;
+    }
+
+    const openPageIds = new Set(getOpenPageIds(shell));
+    const translationPageIds = getTranslationPageIds(shell);
+    button.disabled = translationPageIds.length > 0
+      && translationPageIds.every((pageId) => openPageIds.has(pageId));
+  }
+
+  function updateViewModeButtons(shell, viewMode) {
+    for (const button of shell.querySelectorAll("[data-side-by-side-view-mode]")) {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.sideBySideViewMode === viewMode),
+      );
+    }
+  }
+
+  function sendToEditFrame(frameWindow, payload) {
+    if (!frameWindow) {
+      return;
+    }
+    frameWindow.postMessage({
+      wagtailSideBySide: true,
+      ...payload,
+    }, window.location.origin);
   }
 
   function getNextPaneId(shell) {
@@ -43,6 +84,7 @@
     }
     pane.remove();
     updateChooserUrl(shell);
+    updateAddTranslationButton(shell);
   }
 
   function updateChooserUrl(shell) {
@@ -50,6 +92,84 @@
     if (chooser) {
       chooser.src = getChooseUrl(shell);
     }
+  }
+
+  function requestRemovePane(shell, pane) {
+    if (!pane) {
+      return;
+    }
+
+    if (pane.dataset.paneType !== "edit") {
+      removePane(shell, pane);
+      return;
+    }
+
+    const frame = pane.querySelector("iframe");
+    if (!frame?.contentWindow) {
+      removePane(shell, pane);
+      return;
+    }
+
+    sendToEditFrame(frame.contentWindow, {
+      type: "pane:request-close",
+    });
+  }
+
+  function makeRequestId() {
+    if (window.crypto?.randomUUID) {
+      return window.crypto.randomUUID();
+    }
+    return `return-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function navigateToNextUrl(shell) {
+    const nextUrl = shell.dataset.nextUrl;
+    if (nextUrl) {
+      window.location.href = nextUrl;
+    }
+  }
+
+  function requestNextReturnConfirmation(shell, state) {
+    const request = state.returnRequest;
+    if (!request) {
+      return;
+    }
+
+    while (request.index < request.panes.length) {
+      const pane = request.panes[request.index];
+      if (!pane.isConnected) {
+        request.index += 1;
+        continue;
+      }
+
+      const frame = pane.querySelector("iframe");
+      if (!frame?.contentWindow) {
+        request.index += 1;
+        continue;
+      }
+
+      sendToEditFrame(frame.contentWindow, {
+        type: "session:request-return",
+        requestId: request.id,
+      });
+      return;
+    }
+
+    state.returnRequest = null;
+    navigateToNextUrl(shell);
+  }
+
+  function requestReturn(shell, state) {
+    if (state.returnRequest) {
+      return;
+    }
+
+    state.returnRequest = {
+      id: makeRequestId(),
+      index: 0,
+      panes: getEditPanes(shell),
+    };
+    requestNextReturnConfirmation(shell, state);
   }
 
   function createPane({ paneId, pageId, title, url }) {
@@ -98,7 +218,59 @@
     return pane;
   }
 
-  function openTranslation(shell, detail) {
+  function sendShellStateToFrame(frameWindow, state) {
+    sendToEditFrame(frameWindow, getViewModePayload(state.viewMode));
+
+    if (state.activeTabId) {
+      sendToEditFrame(frameWindow, {
+        type: "tab:select",
+        tabId: state.activeTabId,
+      });
+    }
+
+    if (Object.keys(state.panels).length) {
+      sendToEditFrame(frameWindow, {
+        type: "panel:sync",
+        panels: state.panels,
+      });
+    }
+
+    if (state.minimapExpanded !== null) {
+      sendToEditFrame(frameWindow, {
+        type: "minimap:set",
+        expanded: state.minimapExpanded,
+      });
+    }
+  }
+
+  function bindPaneFrameStateSync(pane, state) {
+    const frame = pane.querySelector("iframe");
+    if (!frame || frame.dataset.sideBySideStateSync === "true") {
+      return;
+    }
+
+    frame.dataset.sideBySideStateSync = "true";
+    frame.addEventListener("load", () => {
+      sendShellStateToFrame(frame.contentWindow, state);
+    });
+  }
+
+  function getViewModePayload(viewMode) {
+    if (viewMode?.startsWith("preview:")) {
+      return {
+        type: "view:set",
+        mode: "preview",
+        size: viewMode.slice("preview:".length),
+      };
+    }
+
+    return {
+      type: "view:set",
+      mode: "edit",
+    };
+  }
+
+  function openTranslation(shell, state, detail) {
     if (!detail || !detail.url || !detail.pageId) {
       return;
     }
@@ -117,12 +289,14 @@
       title: detail.title || "Translation",
       url: withShellParams(detail.url, paneId, openPageIds),
     });
+    bindPaneFrameStateSync(pane, state);
     const chooser = shell.querySelector("[data-pane-type='chooser']");
     if (chooser) {
       chooser.replaceWith(pane);
     } else {
       getPanesElement(shell).appendChild(pane);
     }
+    updateAddTranslationButton(shell);
   }
 
   function getPaneByFrame(shell, frameWindow) {
@@ -140,8 +314,55 @@
       if (!frame || frame.contentWindow === sourceWindow) {
         continue;
       }
-      frame.contentWindow.postMessage(payload, window.location.origin);
+      sendToEditFrame(frame.contentWindow, payload);
     }
+  }
+
+  function setActiveTab(shell, state, tabId, sourceWindow) {
+    if (!tabId || state.activeTabId === tabId) {
+      return;
+    }
+
+    state.activeTabId = tabId;
+    forwardToEditPanes(shell, sourceWindow, {
+      type: "tab:select",
+      tabId,
+    });
+  }
+
+  function setPanelState(shell, state, panelKey, expanded, sourceWindow) {
+    if (!panelKey || typeof expanded !== "boolean") {
+      return;
+    }
+
+    state.panels[panelKey] = expanded;
+    forwardToEditPanes(shell, sourceWindow, {
+      type: "panel:set",
+      panelKey,
+      expanded,
+    });
+  }
+
+  function setMinimapState(shell, state, expanded, sourceWindow) {
+    if (typeof expanded !== "boolean") {
+      return;
+    }
+
+    state.minimapExpanded = expanded;
+    forwardToEditPanes(shell, sourceWindow, {
+      type: "minimap:set",
+      expanded,
+    });
+  }
+
+  function setViewMode(shell, state, viewMode) {
+    if (!viewMode || state.viewMode === viewMode) {
+      return;
+    }
+
+    state.viewMode = viewMode;
+    updateViewModeButtons(shell, viewMode);
+    forwardToEditPanes(shell, null, getViewModePayload(viewMode));
   }
 
   function startShell() {
@@ -150,16 +371,43 @@
       return;
     }
 
+    const state = {
+      activeTabId: null,
+      minimapExpanded: null,
+      panels: {},
+      returnRequest: null,
+      viewMode: "edit",
+    };
+
+    for (const pane of getEditPanes(shell)) {
+      bindPaneFrameStateSync(pane, state);
+    }
+
     document.addEventListener("click", (event) => {
+      const back = event.target.closest("[data-side-by-side-back]");
+      if (back) {
+        requestReturn(shell, state);
+        return;
+      }
+
+      const viewModeButton = event.target.closest("[data-side-by-side-view-mode]");
+      if (viewModeButton) {
+        setViewMode(shell, state, viewModeButton.dataset.sideBySideViewMode);
+        return;
+      }
+
       const add = event.target.closest("[data-side-by-side-add-translation]");
       if (add) {
+        if (add.disabled) {
+          return;
+        }
         ensureChooserPane(shell);
         return;
       }
 
       const close = event.target.closest("[data-side-by-side-close-pane]");
       if (close) {
-        removePane(shell, close.closest("[data-side-by-side-pane]"));
+        requestRemovePane(shell, close.closest("[data-side-by-side-pane]"));
       }
     });
 
@@ -174,15 +422,50 @@
       }
 
       if (message.type === "translation:open") {
-        openTranslation(shell, message.translation);
+        openTranslation(shell, state, message.translation);
+      }
+
+      if (message.type === "tab:active") {
+        setActiveTab(shell, state, message.tabId, event.source);
+      }
+
+      if (message.type === "panel:toggle") {
+        setPanelState(
+          shell,
+          state,
+          message.panelKey || message.panelId,
+          message.expanded,
+          event.source,
+        );
+      }
+
+      if (message.type === "minimap:toggle") {
+        setMinimapState(shell, state, message.expanded, event.source);
       }
 
       if (message.type === "translation:add") {
         ensureChooserPane(shell);
       }
 
-      if (message.type === "pane:close") {
+      if (message.type === "pane:close" || message.type === "pane:close-confirmed") {
         removePane(shell, getPaneByFrame(shell, event.source));
+      }
+
+      if (
+        message.type === "session:return-confirmed"
+        && state.returnRequest
+        && message.requestId === state.returnRequest.id
+      ) {
+        state.returnRequest.index += 1;
+        requestNextReturnConfirmation(shell, state);
+      }
+
+      if (
+        message.type === "session:return-canceled"
+        && state.returnRequest
+        && message.requestId === state.returnRequest.id
+      ) {
+        state.returnRequest = null;
       }
 
       if (message.type === "field:active") {
@@ -193,6 +476,9 @@
         });
       }
     });
+
+    updateAddTranslationButton(shell);
+    updateViewModeButtons(shell, state.viewMode);
   }
 
   if (document.readyState === "loading") {

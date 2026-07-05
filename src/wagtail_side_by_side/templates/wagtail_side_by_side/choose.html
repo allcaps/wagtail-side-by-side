@@ -44,9 +44,6 @@
                             {% endif %}
                         >
                             {{ item.locale.get_display_name }}
-                            {% if item.is_current %}
-                                <span class="status-tag">{% trans "current" %}</span>
-                            {% endif %}
                         </a>
                         <span class="help-block">{{ item.page.get_admin_display_title }}</span>
                     </li>
