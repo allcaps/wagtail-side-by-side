@@ -2,6 +2,9 @@
   const SCROLL_SYNC_DEBOUNCE = 120;
   const SCROLL_SUPPRESS_MS = 600;
   const AURA_FADE_SPEED = 0.08;
+  const PREVIEW_ENSURE_DELAY = 100;
+  const PREVIEW_ENSURE_RETRIES = 20;
+  let previewEnsureTimer = null;
 
   function getParams() {
     return new URLSearchParams(window.location.search);
@@ -806,8 +809,89 @@
     input.click();
   }
 
+  function clearPreviewEnsureTimer() {
+    window.clearTimeout(previewEnsureTimer);
+    previewEnsureTimer = null;
+  }
+
+  function getPreviewElement() {
+    return document.querySelector("[data-controller~='w-preview']");
+  }
+
+  function getPreviewController() {
+    const previewElement = getPreviewElement();
+    const app = window.wagtail?.app;
+    if (!previewElement || !app?.getControllerForElementAndIdentifier) {
+      return null;
+    }
+
+    return app.getControllerForElementAndIdentifier(previewElement, "w-preview");
+  }
+
+  function getPreviewErrorClass(previewElement) {
+    return previewElement?.dataset.wPreviewHasErrorsClass || "w-preview--has-errors";
+  }
+
+  function getPreviewProxyClass(previewElement) {
+    return previewElement?.dataset.wPreviewProxyClass || "w-preview__proxy";
+  }
+
+  function previewNeedsRefresh(controller) {
+    const previewElement = getPreviewElement();
+    const previewIframe = previewElement?.querySelector(
+      "[data-w-preview-target~='iframe']",
+    );
+    if (!previewElement || !previewIframe) {
+      return true;
+    }
+
+    return (
+      !controller.ready
+      || controller.staleValue
+      || previewElement.classList.contains(getPreviewErrorClass(previewElement))
+      || !previewIframe?.getAttribute("src")
+      || previewIframe.classList.contains(getPreviewProxyClass(previewElement))
+    );
+  }
+
+  function ensurePreviewReady(size, retriesLeft = PREVIEW_ENSURE_RETRIES) {
+    clearPreviewEnsureTimer();
+    selectPreviewSize(size);
+
+    const controller = getPreviewController();
+    if (!controller) {
+      if (retriesLeft > 0) {
+        previewEnsureTimer = window.setTimeout(() => {
+          ensurePreviewReady(size, retriesLeft - 1);
+        }, PREVIEW_ENSURE_DELAY);
+      }
+      return;
+    }
+
+    if (controller.updatePromise) {
+      if (retriesLeft > 0) {
+        previewEnsureTimer = window.setTimeout(() => {
+          ensurePreviewReady(size, retriesLeft - 1);
+        }, PREVIEW_ENSURE_DELAY);
+      }
+      return;
+    }
+
+    if (
+      typeof controller.setPreviewDataWithAlert !== "function"
+      || !previewNeedsRefresh(controller)
+    ) {
+      return;
+    }
+
+    controller.setPreviewDataWithAlert().catch(() => {
+      // Wagtail's preview controller handles the visible error state.
+    });
+  }
+
   function setViewMode(message) {
     if (message.mode === "edit") {
+      clearPreviewEnsureTimer();
       document.body.classList.remove("wagtail-side-by-side-preview-mode");
       closeSidePanel();
       return;
@@ -820,7 +904,7 @@
 
     document.body.classList.add("wagtail-side-by-side-preview-mode");
     window.setTimeout(() => {
-      selectPreviewSize(message.size);
+      ensurePreviewReady(message.size);
     }, 0);
   }
 
