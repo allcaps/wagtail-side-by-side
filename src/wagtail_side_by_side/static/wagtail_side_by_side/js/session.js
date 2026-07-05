@@ -873,8 +873,10 @@
   function installEmbeddedEditRedirect(session) {
     const returnUrl = getEmbeddedEditReturnUrl(session);
     getEditForms().forEach((form) => {
-      setHiddenInput(form, "wagtail_side_by_side", "1");
-      setHiddenInput(form, "wagtail_side_by_side_next", returnUrl);
+      form.addEventListener("submit", () => {
+        setHiddenInput(form, "wagtail_side_by_side", "1");
+        setHiddenInput(form, "wagtail_side_by_side_next", returnUrl);
+      }, true);
     });
   }
 

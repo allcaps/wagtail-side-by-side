@@ -162,21 +162,25 @@
         </div>
 
         <div class="wagtail-side-by-side-shell__panes" data-side-by-side-panes>
-            <section class="wagtail-side-by-side-shell__pane" data-side-by-side-pane data-pane-id="pane-0" data-pane-type="edit" data-page-id="{{ page.id }}">
-                <div class="wagtail-side-by-side-shell__pane-header">
-                    <span class="wagtail-side-by-side-shell__pane-title">{{ page.locale.get_display_name }} - {{ page.get_admin_display_title }}</span>
-                    <button class="button button-small button-secondary" type="button" data-side-by-side-close-pane>{% trans "Close" %}</button>
-                </div>
-                <iframe class="wagtail-side-by-side-shell__frame" src="{{ edit_url }}" title="{{ page.locale.get_display_name }} {{ page.get_admin_display_title }}"></iframe>
-            </section>
+            {% for pane in edit_panes %}
+                <section class="wagtail-side-by-side-shell__pane" data-side-by-side-pane data-pane-id="{{ pane.pane_id }}" data-pane-type="edit" data-page-id="{{ pane.page.id }}">
+                    <div class="wagtail-side-by-side-shell__pane-header">
+                        <span class="wagtail-side-by-side-shell__pane-title">{{ pane.page.locale.get_display_name }} - {{ pane.page.get_admin_display_title }}</span>
+                        <button class="button button-small button-secondary" type="button" data-side-by-side-close-pane>{% trans "Close" %}</button>
+                    </div>
+                    <iframe class="wagtail-side-by-side-shell__frame" src="{{ pane.edit_url }}" title="{{ pane.page.locale.get_display_name }} {{ pane.page.get_admin_display_title }}"></iframe>
+                </section>
+            {% endfor %}
 
-            <section class="wagtail-side-by-side-shell__pane" data-side-by-side-pane data-pane-id="chooser" data-pane-type="chooser">
-                <div class="wagtail-side-by-side-shell__pane-header">
-                    <span class="wagtail-side-by-side-shell__pane-title">{% trans "Choose a translation" %}</span>
-                    <button class="button button-small button-secondary" type="button" data-side-by-side-close-pane>{% trans "Close" %}</button>
-                </div>
-                <iframe class="wagtail-side-by-side-shell__frame" src="{{ choose_url }}" title="{% trans "Choose a translation" %}"></iframe>
-            </section>
+            {% if show_chooser %}
+                <section class="wagtail-side-by-side-shell__pane" data-side-by-side-pane data-pane-id="chooser" data-pane-type="chooser">
+                    <div class="wagtail-side-by-side-shell__pane-header">
+                        <span class="wagtail-side-by-side-shell__pane-title">{% trans "Choose a translation" %}</span>
+                        <button class="button button-small button-secondary" type="button" data-side-by-side-close-pane>{% trans "Close" %}</button>
+                    </div>
+                    <iframe class="wagtail-side-by-side-shell__frame" src="{{ choose_url }}" title="{% trans "Choose a translation" %}"></iframe>
+                </section>
+            {% endif %}
         </div>
     </div>
 {% endblock %}

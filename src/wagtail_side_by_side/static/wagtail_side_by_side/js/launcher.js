@@ -1,11 +1,24 @@
 (function () {
+  function encodeReadableQueryValue(value) {
+    return encodeURIComponent(value).replace(/%2F/g, "/");
+  }
+
+  function toReadableUrl(url) {
+    const search = Array.from(url.searchParams.entries())
+      .map(([key, value]) => {
+        return `${encodeURIComponent(key)}=${encodeReadableQueryValue(value)}`;
+      })
+      .join("&");
+    return `${url.pathname}${search ? `?${search}` : ""}${url.hash}`;
+  }
+
   function withNext(url) {
     const nextUrl = new URL(url, window.location.origin);
     nextUrl.searchParams.set(
       "next",
       `${window.location.pathname}${window.location.search}${window.location.hash}`,
     );
-    return `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+    return toReadableUrl(nextUrl);
   }
 
   function launchSideBySideShell(event) {

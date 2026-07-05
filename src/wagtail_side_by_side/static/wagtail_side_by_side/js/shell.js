@@ -48,6 +48,71 @@
     }
   }
 
+  function getAvailableViewModes(shell) {
+    return new Set(
+      Array.from(shell.querySelectorAll("[data-side-by-side-view-mode]"))
+        .map((button) => button.dataset.sideBySideViewMode)
+        .filter(Boolean),
+    );
+  }
+
+  function viewModeFromUrlValue(value) {
+    if (value?.startsWith("preview-")) {
+      return `preview:${value.slice("preview-".length)}`;
+    }
+    return value;
+  }
+
+  function viewModeToUrlValue(viewMode) {
+    if (viewMode?.startsWith("preview:")) {
+      return `preview-${viewMode.slice("preview:".length)}`;
+    }
+    return viewMode || "edit";
+  }
+
+  function encodeReadableQueryValue(value) {
+    return encodeURIComponent(value).replace(/%2F/g, "/");
+  }
+
+  function getInitialViewMode(shell) {
+    const viewMode = viewModeFromUrlValue(
+      new URLSearchParams(window.location.search).get("view"),
+    );
+    if (getAvailableViewModes(shell).has(viewMode)) {
+      return viewMode;
+    }
+    return "edit";
+  }
+
+  function updateUrlState(shell, state) {
+    if (!window.history?.replaceState) {
+      return;
+    }
+
+    const url = new URL(window.location.href);
+    const params = [];
+    const nextUrl = url.searchParams.get("next");
+    if (nextUrl) {
+      params.push(["next", nextUrl]);
+    }
+
+    for (const pageId of getOpenPageIds(shell)) {
+      params.push(["page", pageId]);
+    }
+    params.push(["view", viewModeToUrlValue(state.viewMode)]);
+
+    const search = params
+      .map(([key, value]) => {
+        return `${encodeURIComponent(key)}=${encodeReadableQueryValue(value)}`;
+      })
+      .join("&");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${search ? `?${search}` : ""}${url.hash}`,
+    );
+  }
+
   function sendToEditFrame(frameWindow, payload) {
     if (!frameWindow) {
       return;
@@ -78,13 +143,14 @@
     return withShellParams(shell.dataset.chooseUrl, "chooser", getOpenPageIds(shell));
   }
 
-  function removePane(shell, pane) {
+  function removePane(shell, state, pane) {
     if (!pane) {
       return;
     }
     pane.remove();
     updateChooserUrl(shell);
     updateAddTranslationButton(shell);
+    updateUrlState(shell, state);
   }
 
   function updateChooserUrl(shell) {
@@ -94,19 +160,19 @@
     }
   }
 
-  function requestRemovePane(shell, pane) {
+  function requestRemovePane(shell, state, pane) {
     if (!pane) {
       return;
     }
 
     if (pane.dataset.paneType !== "edit") {
-      removePane(shell, pane);
+      removePane(shell, state, pane);
       return;
     }
 
     const frame = pane.querySelector("iframe");
     if (!frame?.contentWindow) {
-      removePane(shell, pane);
+      removePane(shell, state, pane);
       return;
     }
 
@@ -297,6 +363,7 @@
       getPanesElement(shell).appendChild(pane);
     }
     updateAddTranslationButton(shell);
+    updateUrlState(shell, state);
   }
 
   function getPaneByFrame(shell, frameWindow) {
@@ -362,6 +429,7 @@
 
     state.viewMode = viewMode;
     updateViewModeButtons(shell, viewMode);
+    updateUrlState(shell, state);
     forwardToEditPanes(shell, null, getViewModePayload(viewMode));
   }
 
@@ -376,8 +444,12 @@
       minimapExpanded: null,
       panels: {},
       returnRequest: null,
-      viewMode: "edit",
+      viewMode: getInitialViewMode(shell),
     };
+
+    updateViewModeButtons(shell, state.viewMode);
+    updateAddTranslationButton(shell);
+    updateUrlState(shell, state);
 
     for (const pane of getEditPanes(shell)) {
       bindPaneFrameStateSync(pane, state);
@@ -407,7 +479,7 @@
 
       const close = event.target.closest("[data-side-by-side-close-pane]");
       if (close) {
-        requestRemovePane(shell, close.closest("[data-side-by-side-pane]"));
+        requestRemovePane(shell, state, close.closest("[data-side-by-side-pane]"));
       }
     });
 
@@ -448,7 +520,7 @@
       }
 
       if (message.type === "pane:close" || message.type === "pane:close-confirmed") {
-        removePane(shell, getPaneByFrame(shell, event.source));
+        removePane(shell, state, getPaneByFrame(shell, event.source));
       }
 
       if (

@@ -14,28 +14,39 @@ def side_by_side(request, page_id):
         return permission_denied(request)
 
     editable_translations = get_editable_translations(page, request.user)
-    edit_url = get_side_by_side_edit_url(
-        page,
-        "",
-        page.id,
-        {page.id},
-        0,
-        embedded=True,
-        pane="pane-0",
-    )
-    choose_url = get_choose_url(page, {page.id}, embedded=True)
+    open_pages = get_shell_open_pages(request, page, editable_translations)
+    open_page_ids = {translation.id for translation in open_pages}
+    edit_panes = [
+        {
+            "pane_id": f"pane-{index}",
+            "page": translation,
+            "edit_url": get_side_by_side_edit_url(
+                translation,
+                "",
+                page.id,
+                open_page_ids,
+                index,
+                embedded=True,
+                pane=f"pane-{index}",
+            ),
+        }
+        for index, translation in enumerate(open_pages)
+    ]
+    choose_url = get_choose_url(page, open_page_ids, embedded=True)
+    has_page_param = "page" in request.GET
 
     return render(
         request,
         "wagtail_side_by_side/side_by_side.html",
         {
             "page": page,
-            "edit_url": edit_url,
+            "edit_panes": edit_panes,
             "choose_url": choose_url,
             "editable_translation_ids": [
                 translation.id for translation in editable_translations
             ],
             "next_url": get_next_url(request, page),
+            "show_chooser": not has_page_param,
         },
     )
 
@@ -88,6 +99,30 @@ def get_open_page_ids(request):
         except ValueError:
             continue
     return page_ids
+
+
+def get_shell_page_ids(request):
+    page_ids = []
+    for page_id in request.GET.getlist("page"):
+        try:
+            page_ids.append(int(page_id))
+        except ValueError:
+            continue
+    return page_ids
+
+
+def get_shell_open_pages(request, page, editable_translations):
+    pages_by_id = {translation.id: translation for translation in editable_translations}
+    open_page_ids = [page.id]
+    for page_id in get_shell_page_ids(request):
+        if page_id not in open_page_ids and page_id in pages_by_id:
+            open_page_ids.append(page_id)
+
+    return [
+        pages_by_id[page_id]
+        for page_id in open_page_ids
+        if page_id in pages_by_id
+    ]
 
 
 def get_editable_translations(page, user):

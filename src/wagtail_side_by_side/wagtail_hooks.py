@@ -1,4 +1,4 @@
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote, urlparse
 
 from django.shortcuts import redirect
 from django.templatetags.static import static
@@ -32,7 +32,7 @@ def get_side_by_side_url(page, next_url=None):
     url = reverse("wagtail_side_by_side:shell", args=[page.id])
     local_next_url = get_local_admin_next_url(next_url)
     if local_next_url:
-        url += "?" + urlencode({"next": local_next_url})
+        url += "?next=" + quote(local_next_url, safe="/")
     return url
 
 
