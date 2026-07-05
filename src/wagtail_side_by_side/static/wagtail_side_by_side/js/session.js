@@ -878,13 +878,13 @@
     }
 
     if (
-      typeof controller.setPreviewDataWithAlert !== "function"
+      typeof controller.setPreviewData !== "function"
       || !previewNeedsRefresh(controller)
     ) {
       return;
     }
 
-    controller.setPreviewDataWithAlert().catch(() => {
+    controller.setPreviewData().catch(() => {
       // Wagtail's preview controller handles the visible error state.
     });
   }
