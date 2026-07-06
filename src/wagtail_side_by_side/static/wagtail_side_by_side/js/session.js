@@ -266,7 +266,7 @@
       if (element) {
         const rect = element.getBoundingClientRect();
         state.targetX = window.innerWidth / 2;
-        state.targetY = rect.top + rect.height / 2;
+        state.targetY = rect.top + rect.height * 0.38;
         state.targetWidth = window.innerWidth * 1.2;
         if (!state.alpha) {
           state.x = state.targetX;
@@ -319,13 +319,40 @@
       }
 
       state.targetX = window.innerWidth / 2;
-      state.targetY = rect.top + rect.height / 2;
+      state.targetY = rect.top + rect.height * 0.38;
       state.targetWidth = window.innerWidth * 1.2;
+    }
+
+    function drawCenterWave(y, alpha, time) {
+      const palette = getPalette();
+      const amplitude = 3.5;
+      const frequency = Math.PI / 120;
+      const phase = time * 0.004;
+
+      context.save();
+      context.globalAlpha = 0.72 * alpha;
+      context.strokeStyle = `rgba(${palette.core}, 0.86)`;
+      context.lineWidth = 3.5;
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.beginPath();
+
+      for (let x = -8; x <= window.innerWidth + 8; x += 8) {
+        const waveY = y + Math.sin(x * frequency + phase) * amplitude;
+        if (x === -8) {
+          context.moveTo(x, waveY);
+        } else {
+          context.lineTo(x, waveY);
+        }
+      }
+
+      context.stroke();
+      context.restore();
     }
 
     function drawBlob(x, y, width, alpha, pulse) {
       const palette = getPalette();
-      const height = 42 + pulse * 5;
+      const height = 52 + pulse * 7;
       const gradient = context.createLinearGradient(0, y - height, 0, y + height);
       gradient.addColorStop(0, `rgba(${palette.edge}, 0)`);
       gradient.addColorStop(0.5, `rgba(${palette.core}, ${0.24 * alpha})`);
@@ -336,31 +363,23 @@
       context.fillRect(0, y - height, window.innerWidth, height * 2);
       context.restore();
 
-      context.save();
-      context.globalAlpha = 0.55 * alpha;
-      context.strokeStyle = `rgba(${palette.core}, 0.82)`;
-      context.lineWidth = 2;
-      context.beginPath();
-      context.moveTo(0, y);
-      context.lineTo(window.innerWidth, y);
-      context.stroke();
-      context.restore();
+      drawCenterWave(y, alpha, state.time);
     }
 
     function drawParticles(x, y, width, alpha, time) {
       const palette = getPalette();
       context.save();
       context.globalAlpha = 0.5 * alpha;
-      for (let index = 0; index < 7; index += 1) {
-        const offset = (index / 7) * Math.PI * 2;
+      for (let index = 0; index < 13; index += 1) {
+        const offset = (index / 13) * Math.PI * 2;
         const radius = width * (0.25 + (index % 3) * 0.08);
         const px = x + Math.cos(time * 0.0014 + offset) * radius;
-        const py = y + Math.sin(time * 0.0018 + offset) * 18;
+        const py = y + Math.sin(time * 0.0018 + offset) * (18 + (index % 4) * 3);
         context.fillStyle = index % 2
           ? `rgba(${palette.particleB}, 0.85)`
           : `rgba(${palette.particleA}, 0.85)`;
         context.beginPath();
-        context.arc(px, py, 2.2, 0, Math.PI * 2);
+        context.arc(px, py, 1.8 + (index % 3) * 0.35, 0, Math.PI * 2);
         context.fill();
       }
       context.restore();
